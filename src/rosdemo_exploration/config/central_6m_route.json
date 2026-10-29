@@ -1,0 +1,48 @@
+{
+  "frame": "map",
+  "bounds": [
+    0.0,
+    6.0,
+    2.0,
+    8.0
+  ],
+  "entry": [
+    3.5,
+    7.4,
+    3.141592653589793
+  ],
+  "cycle": [
+    [
+      0.7,
+      7.4,
+      -1.2036224929766774
+    ],
+    [
+      1.7,
+      4.8,
+      -1.5707963267948966
+    ],
+    [
+      1.7,
+      3.0,
+      0.0
+    ],
+    [
+      3.5,
+      3.0,
+      1.5707963267948966
+    ],
+    [
+      3.5,
+      7.4,
+      3.141592653589793
+    ]
+  ],
+  "max_run_s": 300.0,
+  "command_caps": {
+    "linear_m_s": 0.15,
+    "angular_rad_s": 0.4
+  },
+  "requires_current_localization_and_path_check": true,
+  "reference_route_evidence": "/home/jetson/rosdemo_jetson_ws/logs/navigation/central_patrol_v3_20261025/route.json"
+}

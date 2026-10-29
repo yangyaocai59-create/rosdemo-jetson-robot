@@ -1,0 +1,25 @@
+depth_obstacles:
+  ros__parameters:
+    # Preparation only. Both gates must be explicitly confirmed after mounting.
+    enabled: false
+    mounting_confirmed: false
+    input_topic: /camera/depth/color/points
+    input_frame: camera_depth_optical_frame
+    target_frame: base_footprint
+    output_topic: /perception/depth/obstacles
+    publish_clearing: false
+    clearing_topic: /perception/depth/clearing
+    # Keep measured background beyond the near-obstacle marking range.
+    clearing_max_range_m: 6.0
+    max_age_s: 0.5
+    max_rate_hz: 5.0
+    min_range_m: 0.30
+    max_range_m: 2.5
+    min_height_m: 0.06
+    max_height_m: 0.50
+    voxel_size_m: 0.04
+    # Provisional measured chassis envelope; remeasure including camera bracket.
+    self_front_m: 0.16
+    self_rear_m: 0.165
+    self_half_width_m: 0.13
+    self_padding_m: 0.02

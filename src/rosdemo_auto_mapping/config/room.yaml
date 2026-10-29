@@ -1,0 +1,58 @@
+# Whole connected room. Close doors; lidar does not understand room names.
+mode: room
+# Optional rectangle is in the NEW map frame: x forward, y left at startup.
+rectangle: [-3.0, 3.0, -3.0, 3.0]  # xmin, xmax, ymin, ymax; used only in rectangle mode
+# map: advanced ROS bounds; start_corner: CLI --forward/--right, e.g. [0,6,-9,0].
+rectangle_anchor: map
+# A separate finite emergency travel envelope, not the room/map size.
+safety_extent_m: 50.0
+# Exploration ceiling, not a fixed driving duration. Return has its own budget.
+max_duration_s: 600.0
+# These are command caps. The controller slows near obstacles and goals.
+linear_speed_m_s: 0.15
+angular_speed_rad_s: 0.40
+# Retain the validated 5 cm map resolution. This is NOT an area limit.
+resolution_m: 0.05
+# Accept one real scan per second even while stopped, so a fresh map does not
+# depend on moving before unknown gaps around the start have been observed.
+stationary_mapping_hz: 1.0
+robot_radius_m: 0.225  # conservative padded circumscribed body radius
+# Keep planned routes outside the unchanged all-direction collision-stop box.
+# This is obstacle clearance, independent of the physical rectangle/body inset.
+obstacle_clearance_m: 0.45
+boundary_margin_m: 0.10
+# Rectangle exploration targets stay nominal; transit may use this extra band.
+boundary_overrun_m: 1.0
+# Keep planned routes inside the outer runtime boundary by an additional 50 cm.
+planning_boundary_buffer_m: 0.50
+frontier_min_length_m: 0.30
+frontier_standoff_m: 0.40
+# Permit observing an edge from farther away when nearby views are unsafe,
+# already visited, or occluded. Retains known-free line-of-sight and clearance.
+frontier_max_standoff_m: 1.50
+plan_period_s: 1.0
+completion_stable_s: 12.0
+# No eligible exploration target: wait briefly, then save partial map and return.
+# This is decision time; verified stop, map saving and return take extra time.
+blocked_timeout_s: 15.0
+retry_delay_s: 15.0
+max_goal_attempts: 3
+goal_timeout_s: 100.0
+checkpoint_interval_s: 180.0
+# run: start as soon as inputs are ready; launch: inspection starts paused.
+startup_timeout_s: 60.0
+# Continuous health after Nav2 activation, before enabling any task motion.
+# Does not relax runtime scan/odom/TF/STATUS freshness thresholds.
+startup_ready_stable_s: 3.0
+startup_motion_timeout_s: 30.0
+# Return uses Nav2 and all existing safety gates; never blind reverse playback.
+auto_return_to_start: true
+return_timeout_s: 180.0
+return_retry_delay_s: 5.0
+return_max_attempts: 6
+return_xy_tolerance_m: 0.15
+return_yaw_tolerance_rad: 0.20
+# No automatic fault-clear or recalibration.
+
+# Record sensor/command evidence alongside event logs; finalized when launch exits.
+record_rosbag: true

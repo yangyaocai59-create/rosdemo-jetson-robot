@@ -1,0 +1,40 @@
+# Local ROS build outputs
+/build/
+/install/
+/log/
+/logs/
+/.venv*/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+/tools/.bin/
+# Upstream checkouts restored using dependencies/lock.json + patches
+/src/slam_toolbox/
+/src/m_explore_ros2/
+# Downloaded weights and runtime data are separate artifacts
+/models/
+*.bag
+*.db3
+*.mcap
+*.onnx
+*.engine
+*.pt
+*.pth
+*.tar.gz
+*.tar.bz2
+*.zip
+/core
+core.*
+*.orig
+*.bak
+*.swp
+/stm32_connection_check.json
+# Secrets and editor-specific state
+.env
+.env.*
+!.env.example
+access_token
+*.pem
+*.key
+.vscode/
+.idea/

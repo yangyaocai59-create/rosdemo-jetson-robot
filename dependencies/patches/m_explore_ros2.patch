@@ -1,0 +1,75 @@
+diff --git a/explore/include/explore/explore.h b/explore/include/explore/explore.h
+index 8799783..ee2a7b9 100644
+--- a/explore/include/explore/explore.h
++++ b/explore/include/explore/explore.h
+@@ -145,6 +145,7 @@ private:
+   std::string robot_base_frame_;
+   bool resuming_ = false;
+   bool goal_active_{false};
++  bool paused_{true};
+   rclcpp_action::GoalUUID active_goal_id_;
+ };
+ }  // namespace explore
+diff --git a/explore/src/explore.cpp b/explore/src/explore.cpp
+index d72fb18..459620b 100644
+--- a/explore/src/explore.cpp
++++ b/explore/src/explore.cpp
+@@ -70,6 +70,9 @@ Explore::Explore()
+   this->declare_parameter<float>("gain_scale", 1.0);
+   this->declare_parameter<float>("min_frontier_size", 0.5);
+   this->declare_parameter<bool>("return_to_init", false);
++  // Local integration option: preserve upstream default, allow an explicitly
++  // paused hardware bringup without racing the first navigation goal.
++  this->declare_parameter<bool>("autostart", true);
+ 
+   this->get_parameter("planner_frequency", planner_frequency_);
+   this->get_parameter("progress_timeout", timeout);
+@@ -132,11 +135,19 @@ Explore::Explore()
+   exploring_timer_ = this->create_wall_timer(
+       std::chrono::milliseconds((uint16_t)(1000.0 / planner_frequency_)),
+       [this]() { makePlan(); });
+-  // Start exploration right away
++  const bool autostart = this->get_parameter("autostart").as_bool();
++  paused_ = !autostart;
+   auto status_msg = explore_lite_msgs::msg::ExploreStatus();
+-  status_msg.status = explore_lite_msgs::msg::ExploreStatus::EXPLORATION_STARTED;
++  status_msg.status = autostart ?
++      explore_lite_msgs::msg::ExploreStatus::EXPLORATION_STARTED :
++      explore_lite_msgs::msg::ExploreStatus::EXPLORATION_PAUSED;
+   status_pub_->publish(status_msg);
+-  makePlan();
++  if (autostart) {
++    makePlan();
++  } else {
++    exploring_timer_->cancel();
++    RCLCPP_INFO(logger_, "Exploration initialized paused (autostart=false).");
++  }
+ }
+ 
+ Explore::~Explore()
+@@ -228,6 +239,9 @@ void Explore::visualizeFrontiers(
+ 
+ void Explore::makePlan()
+ {
++  if (paused_) {
++    return;
++  }
+   // find frontiers
+   auto pose = costmap_client_.getRobotPose();
+   // get frontiers sorted according to cost
+@@ -436,6 +450,7 @@ void Explore::start()
+ 
+ void Explore::stop(bool finished_exploring)
+ {
++  paused_ = true;
+   RCLCPP_INFO(logger_, "Exploration stopped.");
+ 
+   goal_active_ = false;
+@@ -456,6 +471,7 @@ void Explore::stop(bool finished_exploring)
+ 
+ void Explore::resume()
+ {
++  paused_ = false;
+   resuming_ = true;
+   RCLCPP_INFO(logger_, "Exploration resuming.");
+   auto status_msg = explore_lite_msgs::msg::ExploreStatus();

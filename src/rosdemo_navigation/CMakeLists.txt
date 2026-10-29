@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.8)
+project(rosdemo_navigation)
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(rclcpp_components REQUIRED)
+find_package(nav2_msgs REQUIRED)
+add_executable(nav2_managed_container src/nav2_managed_container.cpp)
+target_compile_features(nav2_managed_container PUBLIC cxx_std_17)
+ament_target_dependencies(nav2_managed_container rclcpp rclcpp_components nav2_msgs)
+install(TARGETS nav2_managed_container DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/scan_cmd_vel_guard.py scripts/nav2_startup_guard.py
+  DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config launch behavior_trees rviz DESTINATION share/${PROJECT_NAME}
+  PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
+install(FILES README.md DESTINATION share/${PROJECT_NAME})
+ament_package()

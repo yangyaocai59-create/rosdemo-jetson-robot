@@ -1,0 +1,6 @@
+rosdemo_safe_keyboard_teleop:
+  ros__parameters:
+    linear_speed_m_s: 0.04
+    angular_speed_rad_s: 0.38
+    publish_rate_hz: 20.0
+    key_timeout_s: 0.18

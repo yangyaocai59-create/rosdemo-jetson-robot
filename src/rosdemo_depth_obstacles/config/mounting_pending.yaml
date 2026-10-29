@@ -1,0 +1,15 @@
+# Measurement record only; NEVER passed directly to a TF publisher.
+status: bracket_fixed_tf_configured_awaiting_alignment_validation
+parent_frame: base_link
+reference_point: housing_geometric_center
+xyz_m: [0.150, 0.0, 0.105]
+rpy_rad: [0.0, 0.0, 0.0]
+camera_link_is_housing_center: false
+mount_tf_owner: rosdemo_description_robot_state_publisher
+nominal_housing_to_camera_link_xyz_m: [0.00835, 0.0475, 0.0]
+fusion_enabled: false
+notes: >-
+  Operator confirmed fixed bracket and raised housing center 20 mm.
+  Model now owns the mount TF using nominal official D455 geometry.
+  Physical alignment remains unverified; internal TF belongs to the driver.
+  Remeasure the complete vehicle envelope including bracket and cabling.

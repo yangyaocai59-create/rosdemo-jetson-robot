@@ -1,0 +1,909 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b0e2bbe..0714d31 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -180,6 +180,13 @@ add_executable(merge_maps_kinematic src/merge_maps_kinematic.cpp)
+ target_link_libraries(merge_maps_kinematic kartoSlamToolbox toolbox_common)
+ 
+ #### testing
++if(BUILD_TESTING)
++  find_package(ament_cmake_gtest REQUIRED)
++  ament_add_gtest(rosdemo_motion_gate_test test/rosdemo_motion_gate_test.cpp)
++  target_link_libraries(rosdemo_motion_gate_test toolbox_common)
++  ament_add_gtest(rosdemo_occupancy_snapshot_test test/rosdemo_occupancy_snapshot_test.cpp)
++  target_link_libraries(rosdemo_occupancy_snapshot_test kartoSlamToolbox ${Boost_LIBRARIES})
++endif()
+ #if(BUILD_TESTING)
+ #  find_package(ament_cmake_gtest REQUIRED)
+ #  find_package(ament_lint_auto REQUIRED)
+@@ -196,6 +203,8 @@ rclcpp_components_register_nodes(lifelong_slam_toolbox "slam_toolbox::LifelongSl
+ rclcpp_components_register_nodes(map_and_localization_slam_toolbox "slam_toolbox::MapAndLocalizationSlamToolbox")
+ 
+ #### Install
++install(FILES rosdemo_runtime_patch.json ROSDEMO_RUNTIME_PATCH.md
++  DESTINATION share/${PROJECT_NAME})
+ install(TARGETS async_slam_toolbox_node
+                 sync_slam_toolbox_node
+                 localization_slam_toolbox_node
+diff --git a/ROSDEMO_RUNTIME_PATCH.md b/ROSDEMO_RUNTIME_PATCH.md
+new file mode 100644
+index 0000000..929c227
+--- /dev/null
++++ b/ROSDEMO_RUNTIME_PATCH.md
+@@ -0,0 +1,95 @@
++# ROS runtime patch for Jetson exploration
++
++Base: official SLAM Toolbox tag 2.6.10, commit 8293d21fe5c816d0405e0cc1f3eb46c70659c267.
++
++The distribution binary remains in /opt/ros/humble; this workspace overlay is
++compiled natively on Jetson. No MCU, protocol, sensor timestamp, serialized
++graph format or motor safety setting is changed.
++
++Two options default to false, retaining upstream 2.6.10 behavior:
++
++- `restamp_tf`: publish the held map-to-odom estimate at current ROS time plus
++  transform_timeout, following upstream's later restamp_tf implementation:
++  https://github.com/SteveMacenski/slam_toolbox/blob/ros2/src/slam_toolbox_common.cpp
++  This is an estimate broadcast policy, not a new sensor measurement. Laser,
++  IMU, wheel odometry and scan-matching pose timestamps retain source times.
++  Raw scan/odom/map freshness checks and motor gates remain mandatory.
++- `check_min_dist_and_heading_precisely`: admit a scan after sufficient
++  translation OR normalized heading change. The old front gate only checks
++  translation, so nonzero distance prevents pure-turn updates; using zero
++  distance instead continuously processes stationary scans and grows the graph.
++  The existing temporal throttle and Karto thresholds still apply.
++  Karto's public minimum-heading getter returns degrees; the front gate converts
++  it to radians before comparing to normalized Pose2 heading changes.
++
++The regression test calls the actual protected shouldProcessScan method and
++covers stationary rejection, pure rotation, subthreshold noise, translation,
++heading wraparound and time throttling. Runtime testing must separately prove
++TF freshness, stationary CPU/node growth, saved-graph loading and real motion.
++
++Do not claim the unmodified apt 2.6.10 binary supports these options. Exploration
++launch refuses a restamp-enabled config without this installed patch marker.
++
++## Patch v2: opt-in occupancy snapshot and timing
++
++`occupancy_grid_snapshot` defaults to false. When enabled, copy grid inputs
++(points, raw ranges, sensor origin/range limits, bounding boxes and thresholds)
++under the mapper mutex, then run the same Karto ray tracing outside that mutex.
++The snapshot owns its data and keeps no pointers to mutable scans or sensors.
++A separate render mutex serializes renders and graph replacement. Grid queries
++remain protected by the mapper mutex. Loop closure and map geometry are not disabled.
++
++The map keeps the scan source stamp captured with the snapshot, rather than
++publication wall time. Sensor stamps, IMU conversion and all supervisor age
++limits are unchanged. This does not cache/restamp an old grid to pass a timeout.
++`runtime_timing` defaults to false and prints mapper-wait/render/scan durations
++when explicitly enabled for diagnosis.
++
++`rosdemo_occupancy_snapshot_test` compares every grid byte with original Karto
++(including invalid/clipped ranges and multiple resolutions), tests independence
++from changed/deleted scan and sensor objects, and optionally compares a recorded
++graph when ROSDEMO_TEST_GRAPH is set. Build/tests and replay results must be
++recorded separately; this source description alone is not runtime acceptance.
++
++## Patch v3: independent map publication
++
++The finished snapshot is converted and published under the render mutex without
++reacquiring the graph/mapper mutex. GetMap takes that same render mutex before
++checking or copying the grid. Graph replacement keeps render-before-mapper lock
++order; original rendering also holds render, so both paths protect map access.
++The snapshot geometry and captured source stamp are unchanged. Diagnostic output
++now includes publication time. Exploration uses a 1-second requested redraw
++period; drawing may take longer and this is not a promised 1 Hz output rate.
++
++The v2 real mapping run on 2026-10-25 paused at 191.133 seconds with a stale map;
++its failure is retained. The v3 plus 1-second candidate passed its complete
++197.358-second recorded input (198.256-second wall run), maximum observed map
++source age 4.479 seconds and zero 6-second gate violations. GetMap matched a
++published grid. Full real-motion acceptance remains separate.
++
++## Patch v4: bounded parallel rendering and optional graph markers
++
++`publish_graph` defaults to true. Exploration sets it to false to skip unused
++visualization markers, including their mapper-lock wait. This does not disable
++loop closure, mapping, laser data or TF. `do_loop_closing` remains true.
++
++`occupancy_render_threads` defaults to 1 and accepts 1..4. Exploration uses 2.
++Workers trace immutable snapshot chunks into independent integer pass/hit
++counters; counters are merged before the original grid update. No worker holds
++mutable scan or mapper pointers. The render mutex still protects publication,
++GetMap and graph replacement. Map stamps retain the captured source time.
++
++Jetson byte-equivalence tests cover 1, 2 and 4 workers, invalid/clipped ranges,
++snapshot lifetime and the 4506-scan recorded graph. The test's stack soft limit
++matches the deployed node's existing 40 MB setting because Boost graph archive
++loading overflows an 8 MB test stack; deployed stack policy was not changed.
++Native build and all motion/snapshot tests passed. Targeted replay of the real
++16.535-second failure trace passed: 17 maps, observed source age at most 3.128
++seconds, no 6-second violations, GetMap consistent, no hardware or command
++publishers. These tests do not themselves constitute real-motion acceptance.
++
++The SHM+UDP experiment did not fix the real failure. Timing showed mapper-lock
++wait plus roughly 1.86 seconds of single-worker rendering; two-worker rendering
++is approximately 0.92 seconds on the tested graph. The original UDP-only
++transport and every safety age threshold are retained. Final real-motion and
++reload results are recorded separately in the dated automatic mapping report.
+diff --git a/include/slam_toolbox/occupancy_snapshot.hpp b/include/slam_toolbox/occupancy_snapshot.hpp
+new file mode 100644
+index 0000000..e2e5700
+--- /dev/null
++++ b/include/slam_toolbox/occupancy_snapshot.hpp
+@@ -0,0 +1,235 @@
++// Immutable inputs for Karto's existing occupancy-grid ray tracer.
++// Capture under the mapper lock; render without accessing the mapper/sensors.
++#ifndef SLAM_TOOLBOX__OCCUPANCY_SNAPSHOT_HPP_
++#define SLAM_TOOLBOX__OCCUPANCY_SNAPSHOT_HPP_
++
++#include <algorithm>
++#include <cmath>
++#include <memory>
++#include <future>
++#include <utility>
++#include <stdexcept>
++#include <vector>
++#include "karto_sdk/Karto.h"
++
++namespace slam_toolbox
++{
++struct OccupancyScanSnapshot
++{
++  karto::Vector2<kt_double> position;
++  karto::PointVectorDouble points;
++  karto::RangeReadingsVector ranges;
++  double minimum_range, maximum_range, range_threshold;
++  double time = 0.;
++};
++
++struct OccupancySnapshot
++{
++  karto::BoundingBox2 bounds;
++  std::vector<OccupancyScanSnapshot> scans;
++  kt_int32u minimum_passes;
++  double occupancy_threshold;
++
++  static OccupancySnapshot capture(const karto::LocalizedRangeScanVector & scans,
++    kt_int32u minimum_passes, double occupancy_threshold)
++  {
++    OccupancySnapshot result;
++    result.minimum_passes = minimum_passes;
++    result.occupancy_threshold = occupancy_threshold;
++    result.scans.reserve(scans.size());
++    for (const auto * scan : scans) {
++      if (!scan) {continue;}
++      auto * laser = scan->GetLaserRangeFinder();
++      OccupancyScanSnapshot copy;
++      result.bounds.Add(scan->GetBoundingBox());
++      copy.position = scan->GetSensorPose().GetPosition();
++      copy.time = scan->GetTime();
++      copy.points = scan->GetPointReadings(false);
++      copy.ranges.assign(scan->GetRangeReadings(),
++        scan->GetRangeReadings() + scan->GetNumberOfRangeReadings());
++      if (copy.points.size() != copy.ranges.size()) {
++        throw std::runtime_error("Occupancy snapshot beam/point count mismatch");
++      }
++      copy.minimum_range = laser->GetMinimumRange();
++      copy.maximum_range = laser->GetMaximumRange();
++      copy.range_threshold = laser->GetRangeThreshold();
++      result.scans.push_back(std::move(copy));
++    }
++    return result;
++  }
++};
++
++struct TemporalClearing
++{
++  bool enabled = false;
++  unsigned recent_scans = 8;
++  unsigned minimum_scans = 5;
++  double minimum_span_s = 2.;
++  double endpoint_guard_m = .20;
++  double hit_protection_m = .10;
++};
++
++class SnapshotOccupancyGrid : public karto::OccupancyGrid
++{
++public:
++  using karto::OccupancyGrid::OccupancyGrid;
++
++  static std::unique_ptr<karto::OccupancyGrid> render(
++    const OccupancySnapshot & snapshot, double resolution, unsigned threads = 1,
++    TemporalClearing clearing = {})
++  {
++    if (clearing.enabled && (clearing.recent_scans < clearing.minimum_scans ||
++      clearing.recent_scans > 32 || clearing.minimum_scans < 3 ||
++      !std::isfinite(clearing.minimum_span_s) || clearing.minimum_span_s < 1. ||
++      !std::isfinite(clearing.endpoint_guard_m) || clearing.endpoint_guard_m < .15 ||
++      !std::isfinite(clearing.hit_protection_m) || clearing.hit_protection_m < .10)) {
++      throw std::invalid_argument("Invalid conservative temporal clearing configuration");
++    }
++    if (threads < 1 || threads > 4) {throw std::invalid_argument("occupancy render threads must be 1..4");}
++    if (snapshot.scans.empty()) {return nullptr;}
++    const auto size = snapshot.bounds.GetSize();
++    const double scale = 1.0 / resolution;
++    auto make_grid = [&]() {
++      auto result = std::make_unique<SnapshotOccupancyGrid>(
++      static_cast<kt_int32s>(karto::math::Round(size.GetWidth() * scale)),
++      static_cast<kt_int32s>(karto::math::Round(size.GetHeight() * scale)),
++      snapshot.bounds.GetMinimum(), resolution);
++      result->SetMinPassThrough(snapshot.minimum_passes);
++      result->SetOccupancyThreshold(snapshot.occupancy_threshold);
++      return result;
++    };
++    auto grid = make_grid();
++    const size_t count = std::min<size_t>(threads, snapshot.scans.size());
++    std::vector<std::unique_ptr<SnapshotOccupancyGrid>> workers;
++    std::vector<std::future<void>> futures;
++    workers.reserve(count - 1);
++    futures.reserve(count - 1);
++    for (size_t i = 1; i < count; ++i) {
++      workers.push_back(make_grid());
++      auto * worker = workers.back().get();
++      const auto begin = i * snapshot.scans.size() / count;
++      const auto end = (i + 1) * snapshot.scans.size() / count;
++      futures.push_back(std::async(std::launch::async, [worker, &snapshot, begin, end]() {
++        worker->trace(snapshot, begin, end);
++      }));
++    }
++    grid->trace(snapshot, 0, snapshot.scans.size() / count);
++    for (auto & future : futures) {future.get();}
++    // Integer hit/pass sums are order independent; workers never write a
++    // shared grid. Apply the original occupancy threshold only after merging.
++    for (const auto & worker : workers) {
++      for (auto pair : {std::make_pair(grid->m_pCellPassCnt, worker->m_pCellPassCnt),
++                        std::make_pair(grid->m_pCellHitsCnt, worker->m_pCellHitsCnt)}) {
++        auto * dst = pair.first->GetDataPointer();
++        const auto * src = pair.second->GetDataPointer();
++        for (size_t i = 0; i < pair.first->GetDataSize(); ++i) {dst[i] += src[i];}
++      }
++    }
++    grid->Update();
++    if (clearing.enabled) {grid->clear_observed_history(snapshot, clearing);}
++    return grid;
++  }
++
++private:
++  void clear_observed_history(const OccupancySnapshot & snapshot, const TemporalClearing & options)
++  {
++    // Re-evaluate only old occupied cells. Unknown cells, global occupancy
++    // thresholds and the pose graph are unchanged. Each source scan votes
++    // at most once per cell; finite endpoints shield nearby real surfaces.
++    const auto count = GetDataSize();
++    std::vector<unsigned> support(count, 0);
++    std::vector<double> first(count, 0.), last(count, 0.);
++    std::vector<unsigned char> protected_hit(count, 0), seen(count, 0);
++    auto * data = GetDataPointer();
++    const size_t begin = snapshot.scans.size() > options.recent_scans ?
++      snapshot.scans.size() - options.recent_scans : 0;
++    const double resolution = 1. / GetCoordinateConverter()->GetScale();
++    const int protection = static_cast<int>(std::ceil(options.hit_protection_m / resolution));
++    double previous_time = -1.;
++    for (size_t s = begin; s < snapshot.scans.size(); ++s) {
++      const auto & scan = snapshot.scans[s];
++      // A duplicate/regressing source clock cannot establish clearing evidence.
++      if (!std::isfinite(scan.time) || scan.time <= previous_time) {return;}
++      previous_time = scan.time;
++      std::fill(seen.begin(), seen.end(), 0);
++      for (size_t beam = 0; beam < scan.points.size(); ++beam) {
++        const double range = scan.ranges[beam];
++        if (!std::isfinite(range) || range <= scan.minimum_range ||
++          range >= scan.maximum_range || range >= scan.range_threshold - karto::KT_TOLERANCE ||
++          !std::isfinite(scan.points[beam].GetX()) || !std::isfinite(scan.points[beam].GetY()) ||
++          !std::isfinite(scan.position.GetX()) || !std::isfinite(scan.position.GetY())) {
++          continue;
++        }
++        const auto endpoint = WorldToGrid(scan.points[beam]);
++        for (int dy = -protection; dy <= protection; ++dy) {
++          for (int dx = -protection; dx <= protection; ++dx) {
++            if (dx*dx + dy*dy > protection*protection) {continue;}
++            const karto::Vector2<kt_int32s> cell(endpoint.GetX()+dx, endpoint.GetY()+dy);
++            if (IsValidGridIndex(cell)) {protected_hit[GridIndex(cell, false)] = 1;}
++          }
++        }
++        if (range <= options.endpoint_guard_m) {continue;}
++        const double fraction = (range-options.endpoint_guard_m)/range;
++        const karto::Vector2<kt_double> free_end(
++          scan.position.GetX()+fraction*(scan.points[beam].GetX()-scan.position.GetX()),
++          scan.position.GetY()+fraction*(scan.points[beam].GetY()-scan.position.GetY()));
++        const auto from = WorldToGrid(scan.position), to = WorldToGrid(free_end);
++        int x = from.GetX(), y = from.GetY();
++        const int dx = std::abs(to.GetX()-x), dy = -std::abs(to.GetY()-y);
++        const int sx = x < to.GetX() ? 1 : -1, sy = y < to.GetY() ? 1 : -1;
++        int error = dx+dy;
++        while (true) {
++          const karto::Vector2<kt_int32s> cell(x, y);
++          if (IsValidGridIndex(cell)) {
++            const auto index = GridIndex(cell, false);
++            if (data[index] == karto::GridStates_Occupied) {seen[index] = 1;}
++          }
++          if (x == to.GetX() && y == to.GetY()) {break;}
++          const int twice = 2*error;
++          if (twice >= dy) {error += dy; x += sx;}
++          if (twice <= dx) {error += dx; y += sy;}
++        }
++      }
++      for (size_t i = 0; i < count; ++i) {
++        if (!seen[i]) {continue;}
++        if (!support[i]) {first[i] = scan.time;}
++        ++support[i]; last[i] = scan.time;
++      }
++    }
++    for (size_t i = 0; i < count; ++i) {
++      if (data[i] == karto::GridStates_Occupied && !protected_hit[i] &&
++        support[i] >= options.minimum_scans && last[i]-first[i] >= options.minimum_span_s) {
++        data[i] = karto::GridStates_Free;
++      }
++    }
++  }
++
++  void trace(const OccupancySnapshot & snapshot, size_t begin, size_t end)
++  {
++    // Same counter setup, range decisions, RayTrace and Update as Karto's
++    // OccupancyGrid::CreateFromScans/AddScan. No sensor pointers survive capture.
++    for (auto * counts : {m_pCellPassCnt, m_pCellHitsCnt}) {
++      counts->Resize(GetWidth(), GetHeight());
++      counts->GetCoordinateConverter()->SetOffset(GetCoordinateConverter()->GetOffset());
++    }
++    for (size_t scan_index = begin; scan_index < end; ++scan_index) {
++      const auto & scan = snapshot.scans[scan_index];
++      for (size_t i = 0; i < scan.points.size(); ++i) {
++        auto point = scan.points[i];
++        const double range = scan.ranges[i];
++        const bool endpoint = range < scan.range_threshold - karto::KT_TOLERANCE;
++        if (range <= scan.minimum_range || range >= scan.maximum_range || std::isnan(range)) {
++          continue;
++        }
++        if (range >= scan.range_threshold) {
++          const double ratio = scan.range_threshold / range;
++          point.SetX(scan.position.GetX() + ratio * (point.GetX() - scan.position.GetX()));
++          point.SetY(scan.position.GetY() + ratio * (point.GetY() - scan.position.GetY()));
++        }
++        RayTrace(scan.position, point, endpoint, false);
++      }
++    }
++  }
++};
++}  // namespace slam_toolbox
++#endif  // SLAM_TOOLBOX__OCCUPANCY_SNAPSHOT_HPP_
+diff --git a/include/slam_toolbox/slam_toolbox_common.hpp b/include/slam_toolbox/slam_toolbox_common.hpp
+index 4e3a5b8..38e4345 100644
+--- a/include/slam_toolbox/slam_toolbox_common.hpp
++++ b/include/slam_toolbox/slam_toolbox_common.hpp
+@@ -143,6 +143,7 @@ protected:
+   // Storage for ROS parameters
+   std::string odom_frame_, map_frame_, base_frame_, map_name_, scan_topic_;
+   bool use_map_saver_;
++  bool restamp_tf_, check_min_dist_and_heading_precisely_;
+   rclcpp::Duration transform_timeout_, minimum_time_interval_;
+   std_msgs::msg::Header scan_header;
+   int throttle_scans_, scan_queue_size_;
+@@ -168,6 +169,8 @@ protected:
+   std::vector<std::unique_ptr<boost::thread>> threads_;
+   tf2::Transform map_to_odom_;
+   boost::mutex map_to_odom_mutex_, smapper_mutex_, pose_mutex_;
++  // Serialize map renders and graph replacement, not scan matching.
++  boost::mutex occupancy_render_mutex_;
+   PausedState state_;
+   nav_msgs::srv::GetMap::Response map_;
+   ProcessType processor_type_;
+diff --git a/rosdemo_runtime_patch.json b/rosdemo_runtime_patch.json
+new file mode 100644
+index 0000000..9ff84b4
+--- /dev/null
++++ b/rosdemo_runtime_patch.json
+@@ -0,0 +1,15 @@
++{
++  "upstream_tag": "2.6.10",
++  "upstream_commit": "8293d21fe5c816d0405e0cc1f3eb46c70659c267",
++  "rosdemo_patch_version": 5,
++  "features": [
++    "restamp_tf",
++    "check_min_dist_and_heading_precisely",
++    "runtime_timing",
++    "occupancy_grid_snapshot",
++    "independent_map_publication",
++    "bounded_parallel_occupancy_render",
++    "observed_temporal_occupancy_clearing"
++  ],
++  "serialization_format_changed": false
++}
+diff --git a/src/slam_toolbox_common.cpp b/src/slam_toolbox_common.cpp
+index 77ac6b1..8c496de 100644
+--- a/src/slam_toolbox_common.cpp
++++ b/src/slam_toolbox_common.cpp
+@@ -22,6 +22,7 @@
+ #include <chrono>
+ #include "slam_toolbox/slam_toolbox_common.hpp"
+ #include "slam_toolbox/serialization.hpp"
++#include "slam_toolbox/occupancy_snapshot.hpp"
+ 
+ namespace slam_toolbox
+ {
+@@ -174,6 +175,19 @@ void SlamToolbox::setParams()
+       enable_interactive_mode_);
+ 
+   double tmp_val = 0.5;
++  // Opt-in backport of upstream TF restamping. Sensor/pose stamps are unchanged.
++  restamp_tf_ = this->declare_parameter("restamp_tf", false);
++  this->declare_parameter("runtime_timing", false);
++  this->declare_parameter("occupancy_grid_snapshot", false);
++  this->declare_parameter("occupancy_temporal_clearing", false);
++  if (this->get_parameter("occupancy_temporal_clearing").as_bool() &&
++    !this->get_parameter("occupancy_grid_snapshot").as_bool()) {
++    throw std::invalid_argument("Temporal clearing requires immutable occupancy snapshots");
++  }
++  this->declare_parameter("publish_graph", true);
++  this->declare_parameter("occupancy_render_threads", 1);
++  check_min_dist_and_heading_precisely_ =
++    this->declare_parameter("check_min_dist_and_heading_precisely", false);
+   tmp_val = this->declare_parameter("transform_timeout", tmp_val);
+   transform_timeout_ = rclcpp::Duration::from_seconds(tmp_val);
+   tmp_val = this->declare_parameter("minimum_time_interval", tmp_val);
+@@ -261,7 +275,7 @@ void SlamToolbox::publishTransformLoop(
+         msg.transform = tf2::toMsg(map_to_odom_);
+         msg.child_frame_id = odom_frame_;
+         msg.header.frame_id = map_frame_;
+-        msg.header.stamp = scan_timestamp + transform_timeout_;
++        msg.header.stamp = (restamp_tf_ ? now() : scan_timestamp) + transform_timeout_;
+         tfB_->sendTransform(msg);
+       }
+     }
+@@ -291,9 +305,15 @@ void SlamToolbox::publishVisualizations()
+ 
+   while (rclcpp::ok()) {
+     updateMap();
+-    if (!isPaused(VISUALIZING_GRAPH)) {
++    if (this->get_parameter("publish_graph").as_bool() && !isPaused(VISUALIZING_GRAPH)) {
+       boost::mutex::scoped_lock lock(smapper_mutex_);
++      const auto graph_start = std::chrono::steady_clock::now();
+       closure_assistant_->publishGraph();
++      if (this->get_parameter("runtime_timing").as_bool()) {
++        RCLCPP_INFO(get_logger(), "ROSDEMO_TIMING graph_ms=%.3f",
++          std::chrono::duration<double, std::milli>(
++            std::chrono::steady_clock::now() - graph_start).count());
++      }
+     }
+     r.sleep();
+   }
+@@ -395,7 +415,46 @@ bool SlamToolbox::updateMap()
+   if (sst_->get_subscription_count() == 0) {
+     return true;
+   }
++  boost::mutex::scoped_lock rendering(occupancy_render_mutex_);
++  if (this->get_parameter("occupancy_grid_snapshot").as_bool()) {
++    const auto start = std::chrono::steady_clock::now();
++    OccupancySnapshot snapshot;
++    std_msgs::msg::Header source_header;
++    {
++      boost::mutex::scoped_lock lock(smapper_mutex_);
++      auto * mapper = smapper_->getMapper();
++      snapshot = OccupancySnapshot::capture(mapper->GetAllProcessedScans(),
++        mapper->getParamMinPassThrough(), mapper->getParamOccupancyThreshold());
++      // Timestamp the captured state, not the later publication wall time.
++      source_header = scan_header;
++    }
++    const auto captured = std::chrono::steady_clock::now();
++    const auto threads = this->get_parameter("occupancy_render_threads").as_int();
++    if (threads < 1 || threads > 4) {throw std::invalid_argument("occupancy_render_threads must be 1..4");}
++    TemporalClearing clearing;
++    clearing.enabled = this->get_parameter("occupancy_temporal_clearing").as_bool();
++    auto grid = SnapshotOccupancyGrid::render(snapshot, resolution_, static_cast<unsigned>(threads), clearing);
++    if (!grid) {return false;}
++    const auto rendered = std::chrono::steady_clock::now();
++    // The completed grid no longer accesses the mapper. The outer rendering
++    // mutex also protects mapCallback, so a graph optimization must not hold
++    // up publication of an already rendered snapshot.
++    vis_utils::toNavMap(grid.get(), map_.map);
++    map_.map.header.stamp = source_header.stamp;
++    sst_->publish(std::make_unique<nav_msgs::msg::OccupancyGrid>(map_.map));
++    sstm_->publish(std::make_unique<nav_msgs::msg::MapMetaData>(map_.map.info));
++    if (this->get_parameter("runtime_timing").as_bool()) {
++      RCLCPP_INFO(get_logger(), "ROSDEMO_TIMING snapshot_capture_wait_ms=%.3f render_unlocked_ms=%.3f publish_ms=%.3f scans=%zu",
++        std::chrono::duration<double, std::milli>(captured - start).count(),
++        std::chrono::duration<double, std::milli>(rendered - captured).count(),
++        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - rendered).count(),
++        snapshot.scans.size());
++    }
++    return true;
++  }
++  const auto wait_start = std::chrono::steady_clock::now();
+   boost::mutex::scoped_lock lock(smapper_mutex_);
++  const auto grid_start = std::chrono::steady_clock::now();
+   OccupancyGrid * occ_grid = smapper_->getOccupancyGrid(resolution_);
+   if (!occ_grid) {
+     return false;
+@@ -410,6 +469,13 @@ bool SlamToolbox::updateMap()
+   sstm_->publish(
+     std::move(std::make_unique<nav_msgs::msg::MapMetaData>(map_.map.info)));
+ 
++  if (this->get_parameter("runtime_timing").as_bool()) {
++    RCLCPP_INFO(get_logger(), "ROSDEMO_TIMING map_wait_ms=%.3f grid_publish_ms=%.3f",
++      std::chrono::duration<double, std::milli>(grid_start - wait_start).count(),
++      std::chrono::duration<double, std::milli>(
++        std::chrono::steady_clock::now() - grid_start).count());
++  }
++
+   delete occ_grid;
+   occ_grid = nullptr;
+   return true;
+@@ -537,7 +603,16 @@ bool SlamToolbox::shouldProcessScan(
+ 
+   // check moved enough, within 10% for correction error
+   const double dist2 = last_pose.SquaredDistance(pose);
+-  if (dist2 < 0.8 * min_dist2 || scan_ctr < 5) {
++  const double heading_delta = std::abs(karto::math::NormalizeAngle(
++      pose.GetHeading() - last_pose.GetHeading()));
++  const bool below_distance = dist2 < 0.8 * min_dist2;
++  // Karto's public getter reports degrees although its setter/ROS parameter
++  // and Pose2 headings use radians. Keep the comparison in radians.
++  const bool below_heading = heading_delta < karto::math::DegreesToRadians(
++    smapper_->getMapper()->getParamMinimumTravelHeading());
++  const bool below_motion = check_min_dist_and_heading_precisely_ ?
++    (below_distance && below_heading) : below_distance;
++  if (below_motion || scan_ctr < 5) {
+     return false;
+   }
+ 
+@@ -652,8 +727,8 @@ bool SlamToolbox::mapCallback(
+   std::shared_ptr<nav_msgs::srv::GetMap::Response> res)
+ /*****************************************************************************/
+ {
++  boost::mutex::scoped_lock rendering(occupancy_render_mutex_);
+   if (map_.map.info.width && map_.map.info.height) {
+-    boost::mutex::scoped_lock lock(smapper_mutex_);
+     *res = map_;
+     return true;
+   } else {
+@@ -716,6 +791,7 @@ void SlamToolbox::loadSerializedPoseGraph(
+   std::unique_ptr<Dataset> & dataset)
+ /*****************************************************************************/
+ {
++  boost::mutex::scoped_lock rendering(occupancy_render_mutex_);
+   boost::mutex::scoped_lock lock(smapper_mutex_);
+ 
+   solver_->Reset();
+diff --git a/src/slam_toolbox_localization.cpp b/src/slam_toolbox_localization.cpp
+index fe4e066..e94fa86 100644
+--- a/src/slam_toolbox_localization.cpp
++++ b/src/slam_toolbox_localization.cpp
+@@ -16,6 +16,7 @@
+ 
+ /* Author: Steven Macenski */
+ 
++#include <chrono>
+ #include <memory>
+ #include <string>
+ #include "slam_toolbox/slam_toolbox_localization.hpp"
+@@ -137,7 +138,14 @@ void LocalizationSlamToolbox::laserCallback(
+   }
+ 
+   if (shouldProcessScan(scan, pose)) {
++    const auto start = std::chrono::steady_clock::now();
+     addScan(laser, scan, pose);
++    if (this->get_parameter("runtime_timing").as_bool()) {
++      RCLCPP_INFO(get_logger(), "ROSDEMO_TIMING localization_scan_ms=%.3f source_age_s=%.3f",
++        std::chrono::duration<double, std::milli>(
++          std::chrono::steady_clock::now() - start).count(),
++        (this->now() - rclcpp::Time(scan->header.stamp)).seconds());
++    }
+   }
+ }
+ 
+diff --git a/test/rosdemo_motion_gate_test.cpp b/test/rosdemo_motion_gate_test.cpp
+new file mode 100644
+index 0000000..6d1aa93
+--- /dev/null
++++ b/test/rosdemo_motion_gate_test.cpp
+@@ -0,0 +1,53 @@
++#include <gtest/gtest.h>
++#include "slam_toolbox/slam_toolbox_common.hpp"
++
++class MotionGateProbe : public slam_toolbox::SlamToolbox
++{
++public:
++  MotionGateProbe()
++  : SlamToolbox(rclcpp::NodeOptions().parameter_overrides({
++      rclcpp::Parameter("minimum_travel_distance", 0.05),
++      rclcpp::Parameter("minimum_travel_heading", 0.1),
++      rclcpp::Parameter("minimum_time_interval", 0.5),
++      rclcpp::Parameter("check_min_dist_and_heading_precisely", true)}))
++  {}
++  void initialize() {setParams();}
++  bool preciseEnabled() const {return check_min_dist_and_heading_precisely_;}
++  double minimumHeadingRadians() const
++  {
++    return karto::math::DegreesToRadians(smapper_->getMapper()->getParamMinimumTravelHeading());
++  }
++  bool admit(double seconds, double x, double y, double heading)
++  {
++    auto scan = std::make_shared<sensor_msgs::msg::LaserScan>();
++    scan->header.stamp = rclcpp::Time(static_cast<int64_t>(seconds * 1e9));
++    return shouldProcessScan(scan, karto::Pose2(x, y, heading));
++  }
++private:
++  void laserCallback(sensor_msgs::msg::LaserScan::ConstSharedPtr) override {}
++};
++
++TEST(RosdemoMotionGate, StationaryPureTurnTranslationWrapAndTime)
++{
++  rclcpp::init(0, nullptr);
++  auto node = std::make_shared<MotionGateProbe>();
++  node->initialize();
++  ASSERT_TRUE(node->get_parameter("check_min_dist_and_heading_precisely").as_bool());
++  ASSERT_TRUE(node->preciseEnabled());
++  ASSERT_DOUBLE_EQ(node->minimumHeadingRadians(), 0.1);
++  EXPECT_TRUE(node->admit(10.0, 0.0, 0.0, 0.0));
++  for (int s = 11; s <= 15; ++s) {
++    EXPECT_FALSE(node->admit(s, 0.0, 0.0, 0.0));
++  }
++  EXPECT_TRUE(node->admit(16.0, 0.0, 0.0, 0.2));
++  EXPECT_FALSE(node->admit(17.0, 0.0, 0.0, 0.2));
++  EXPECT_FALSE(node->admit(18.0, 0.01, 0.0, 0.21));
++  EXPECT_TRUE(node->admit(19.0, 0.08, 0.0, 0.21));
++  EXPECT_TRUE(node->admit(20.0, 0.08, 0.0, 3.13));
++  EXPECT_FALSE(node->admit(21.0, 0.08, 0.0, -3.13));
++  EXPECT_TRUE(node->admit(22.0, 0.08, 0.0, -2.9));
++  EXPECT_FALSE(node->admit(22.1, 0.08, 0.0, -2.6));
++  EXPECT_TRUE(node->admit(22.6, 0.08, 0.0, -2.6));
++  node.reset();
++  rclcpp::shutdown();
++}
+diff --git a/test/rosdemo_occupancy_snapshot_test.cpp b/test/rosdemo_occupancy_snapshot_test.cpp
+new file mode 100644
+index 0000000..ad7a827
+--- /dev/null
++++ b/test/rosdemo_occupancy_snapshot_test.cpp
+@@ -0,0 +1,251 @@
++#include <gtest/gtest.h>
++#include <cstdlib>
++#include <cstring>
++#include <limits>
++#include <fstream>
++#include <sys/resource.h>
++#include "karto_sdk/Mapper.h"
++#include "slam_toolbox/occupancy_snapshot.hpp"
++
++using slam_toolbox::OccupancySnapshot;
++using slam_toolbox::SnapshotOccupancyGrid;
++static void sameGrid(const karto::OccupancyGrid & a, const karto::OccupancyGrid & b);
++
++static OccupancySnapshot temporalFixture(int recent, double recent_range = 3.)
++{
++  OccupancySnapshot s;
++  s.minimum_passes = 2;
++  s.occupancy_threshold = .1;
++  s.bounds.Add(karto::Vector2<kt_double>(0., -1.));
++  s.bounds.Add(karto::Vector2<kt_double>(4., 1.));
++  for (int i = 0; i < 100+recent; ++i) {
++    slam_toolbox::OccupancyScanSnapshot scan;
++    scan.position = karto::Vector2<kt_double>(.5, 0.);
++    const double range = i < 100 ? 1. : recent_range;
++    scan.points.push_back(karto::Vector2<kt_double>(.5+range, 0.));
++    scan.ranges.push_back(range);
++    scan.minimum_range = .05; scan.maximum_range = 8.; scan.range_threshold = 6.;
++    scan.time = i;
++    s.scans.push_back(scan);
++  }
++  return s;
++}
++
++static kt_int8u cell(const karto::OccupancyGrid & grid, double x, double y)
++{
++  return *grid.GetDataPointer(grid.WorldToGrid(karto::Vector2<kt_double>(x, y)));
++}
++
++static kt_int8u rosCell(const karto::OccupancyGrid & grid, double x, double y)
++{
++  // ROS OccupancyGrid indexes cells by floor, while native Karto WorldToGrid
++  // rounds to integer grid points. Use the same convention as the live report.
++  const auto offset = grid.GetCoordinateConverter()->GetOffset();
++  const double scale = grid.GetCoordinateConverter()->GetScale();
++  return *grid.GetDataPointer(karto::Vector2<kt_int32s>(
++    std::floor((x-offset.GetX())*scale), std::floor((y-offset.GetY())*scale)));
++}
++
++TEST(TemporalClearing, RepeatedRealFreeRaysClearOldObstacleButKeepBackgroundWall)
++{
++  auto snapshot = temporalFixture(8);
++  slam_toolbox::TemporalClearing option; option.enabled = true;
++  auto old = SnapshotOccupancyGrid::render(snapshot, .05);
++  auto updated = SnapshotOccupancyGrid::render(snapshot, .05, 1, option);
++  ASSERT_EQ(karto::GridStates_Occupied, cell(*old, 1.5, 0.));
++  EXPECT_EQ(karto::GridStates_Free, cell(*updated, 1.5, 0.));
++  EXPECT_EQ(karto::GridStates_Occupied, cell(*updated, 3.5, 0.));
++  EXPECT_EQ(karto::GridStates_Unknown, cell(*updated, 2., .5));
++  sameGrid(*updated, *SnapshotOccupancyGrid::render(snapshot, .05, 2, option));
++}
++
++TEST(TemporalClearing, OcclusionAndInsufficientOrInvalidEvidenceDoNotEraseObstacles)
++{
++  slam_toolbox::TemporalClearing option; option.enabled = true;
++  auto short_evidence = temporalFixture(4);
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(short_evidence, .05, 1, option), 1.5, 0.));
++  auto occluded = temporalFixture(8, .5);
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(occluded, .05, 1, option), 1.5, 0.));
++  auto duplicate = temporalFixture(8);
++  duplicate.scans.back().time = duplicate.scans[duplicate.scans.size()-2].time;
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(duplicate, .05, 1, option), 1.5, 0.));
++  auto fast = temporalFixture(8);
++  for (size_t i = 100; i < fast.scans.size(); ++i) {fast.scans[i].time = 100.+.01*(i-100);}
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(fast, .05, 1, option), 1.5, 0.));
++}
++
++TEST(TemporalClearing, CurrentHitsAndEndpointGuardPreserveRealThinObstacles)
++{
++  slam_toolbox::TemporalClearing option; option.enabled = true;
++  auto present = temporalFixture(8, 1.);
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(present, .05, 1, option), 1.5, 0.));
++  auto guarded = temporalFixture(8, 1.1);
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(guarded, .05, 1, option), 1.5, 0.));
++  auto no_return = temporalFixture(8, 7.);
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(no_return, .05, 1, option), 1.5, 0.));
++  auto last_hit = temporalFixture(8);
++  last_hit.scans.back().ranges[0] = 1.;
++  last_hit.scans.back().points[0] = karto::Vector2<kt_double>(1.5, 0.);
++  EXPECT_EQ(karto::GridStates_Occupied,
++    cell(*SnapshotOccupancyGrid::render(last_hit, .05, 1, option), 1.5, 0.));
++}
++
++static void sameGrid(const karto::OccupancyGrid & a, const karto::OccupancyGrid & b)
++{
++  ASSERT_EQ(a.GetWidth(), b.GetWidth());
++  ASSERT_EQ(a.GetHeight(), b.GetHeight());
++  ASSERT_EQ(a.GetCoordinateConverter()->GetOffset(), b.GetCoordinateConverter()->GetOffset());
++  ASSERT_EQ(a.GetDataSize(), b.GetDataSize());
++  EXPECT_EQ(0, std::memcmp(a.GetDataPointer(), b.GetDataPointer(), a.GetDataSize()));
++}
++
++TEST(OccupancySnapshot, SameCellsAndIndependentOfLaterSensorAndPoseChanges)
++{
++  std::unique_ptr<karto::LaserRangeFinder> laser(karto::LaserRangeFinder::CreateLaserRangeFinder(
++      karto::LaserRangeFinder_Custom, karto::Name("snapshot_test")));
++  laser->SetMinimumRange(0.1);
++  laser->SetMaximumRange(8.0);
++  laser->SetMinimumAngle(-1.5);
++  laser->SetMaximumAngle(1.5);
++  laser->SetAngularResolution(0.1);
++  laser->SetRangeThreshold(4.0);
++  laser->SetOffsetPose(karto::Pose2(0.09, 0.02, 0.3));
++  karto::SensorManager::GetInstance()->RegisterSensor(laser.get());
++  std::vector<std::unique_ptr<karto::LocalizedRangeScan>> owned;
++  karto::LocalizedRangeScanVector scans;
++  for (int j = 0; j < 12; ++j) {
++    karto::RangeReadingsVector ranges(laser->GetNumberOfRangeReadings(), 2.0 + j * 0.03);
++    ranges[0] = 0.05;  // below minimum
++    ranges[1] = 8.0;   // at maximum
++    ranges[2] = std::numeric_limits<double>::quiet_NaN();
++    ranges[3] = std::numeric_limits<double>::infinity();
++    ranges[4] = 5.0;   // beyond usable range: clear only
++    auto scan = std::make_unique<karto::LocalizedRangeScan>(laser->GetName(), ranges);
++    scan->SetCorrectedPose(karto::Pose2(j * 0.08, j * 0.03, j * 0.12));
++    scans.push_back(scan.get());
++    owned.push_back(std::move(scan));
++  }
++  scans.push_back(nullptr);
++  const auto snapshot = OccupancySnapshot::capture(scans, 2, 0.1);
++  for (const double resolution : {0.025, 0.05, 0.1}) {
++    std::unique_ptr<karto::OccupancyGrid> original(
++      karto::OccupancyGrid::CreateFromScans(scans, resolution, 2, 0.1));
++    auto captured = SnapshotOccupancyGrid::render(snapshot, resolution);
++    ASSERT_TRUE(original && captured);
++    sameGrid(*original, *captured);
++    sameGrid(*original, *SnapshotOccupancyGrid::render(snapshot, resolution, 2));
++    sameGrid(*original, *SnapshotOccupancyGrid::render(snapshot, resolution, 4));
++  }
++  auto before = SnapshotOccupancyGrid::render(snapshot, 0.05);
++  for (auto & scan : owned) {scan->SetCorrectedPose(karto::Pose2(20., 20., 2.));}
++  owned.clear();
++  karto::SensorManager::GetInstance()->UnregisterSensor(laser.get());
++  laser.reset();
++  auto after = SnapshotOccupancyGrid::render(snapshot, 0.05);
++  sameGrid(*before, *after);  // renderer must not dereference mutable/deleted objects
++  sameGrid(*before, *SnapshotOccupancyGrid::render(snapshot, 0.05, 2));
++}
++
++TEST(OccupancySnapshot, EmptyInputDoesNotPublishAGrid)
++{
++  EXPECT_FALSE(SnapshotOccupancyGrid::render(OccupancySnapshot::capture({}, 2, 0.1), 0.05));
++  EXPECT_THROW(SnapshotOccupancyGrid::render(OccupancySnapshot::capture({}, 2, 0.1), 0.05, 0), std::invalid_argument);
++  EXPECT_THROW(SnapshotOccupancyGrid::render(OccupancySnapshot::capture({}, 2, 0.1), 0.05, 5), std::invalid_argument);
++}
++
++TEST(OccupancySnapshot, RecordedJetsonGraphMatchesOriginalRayTracer)
++{
++  const char * prefix = std::getenv("ROSDEMO_TEST_GRAPH");
++  if (!prefix) {GTEST_SKIP() << "Set ROSDEMO_TEST_GRAPH to a saved graph prefix";}
++  // Match the deployed node's stack_size_to_use=40000000 for recursive
++  // Boost graph deserialization; the shell's default 8 MiB can be too small.
++  struct rlimit stack_limit;
++  ASSERT_EQ(0, getrlimit(RLIMIT_STACK, &stack_limit));
++  if (stack_limit.rlim_cur < 40000000) {
++    stack_limit.rlim_cur = 40000000;
++    ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &stack_limit));
++  }
++  karto::Dataset dataset;
++  karto::Mapper mapper;
++  mapper.LoadFromFile(std::string(prefix) + ".posegraph");
++  dataset.LoadFromFile(std::string(prefix) + ".data");
++  // Match SlamToolbox::loadSerializedPoseGraph: archive loading itself does
++  // not register the restored laser objects with Karto's sensor registry.
++  // Historical sessions can contain repeated objects with the same laser name;
++  // the deployed loader registers the first saved laser, rather than all of them.
++  ASSERT_FALSE(dataset.GetLasers().empty());
++  auto * sensor = dynamic_cast<karto::Sensor *>(dataset.GetLasers().front());
++  ASSERT_NE(nullptr, sensor);
++  karto::SensorManager::GetInstance()->RegisterSensor(sensor);
++  const auto scans = mapper.GetAllProcessedScans();
++  ASSERT_FALSE(scans.empty());
++  const auto snapshot = OccupancySnapshot::capture(scans,
++      mapper.getParamMinPassThrough(), mapper.getParamOccupancyThreshold());
++  std::unique_ptr<karto::OccupancyGrid> original(karto::OccupancyGrid::CreateFromScans(scans,
++      0.05, mapper.getParamMinPassThrough(), mapper.getParamOccupancyThreshold()));
++  auto captured = SnapshotOccupancyGrid::render(snapshot, 0.05);
++  ASSERT_TRUE(original && captured);
++  sameGrid(*original, *captured);
++  sameGrid(*original, *SnapshotOccupancyGrid::render(snapshot, 0.05, 2));
++  std::cout << "Recorded graph scans=" << scans.size() << " cells=" << captured->GetDataSize()
++            << "; all cell bytes equal to original renderer" << std::endl;
++  if (const char * rays = std::getenv("ROSDEMO_CLEAR_RAYS")) {
++    auto observed = snapshot;
++    std::ifstream input(rays);
++    ASSERT_TRUE(input.good());
++    double time, x, y, minimum, maximum, threshold;
++    size_t beams;
++    unsigned added = 0;
++    while (input >> time >> x >> y >> minimum >> maximum >> threshold >> beams) {
++      slam_toolbox::OccupancyScanSnapshot scan;
++      scan.time = time; scan.position = karto::Vector2<kt_double>(x, y);
++      scan.minimum_range = minimum; scan.maximum_range = maximum; scan.range_threshold = threshold;
++      ASSERT_GT(time, observed.scans.back().time);
++      observed.bounds.Add(scan.position);
++      for (size_t i = 0; i < beams; ++i) {
++        double range, px, py;
++        ASSERT_TRUE(static_cast<bool>(input >> range >> px >> py));
++        scan.ranges.push_back(range); scan.points.emplace_back(px, py);
++        observed.bounds.Add(scan.points.back());
++      }
++      observed.scans.push_back(std::move(scan)); ++added;
++    }
++    ASSERT_EQ(8u, added);
++    slam_toolbox::TemporalClearing option; option.enabled = true;
++    auto legacy = SnapshotOccupancyGrid::render(observed, .05, 2);
++    auto corrected = SnapshotOccupancyGrid::render(observed, .05, 2, option);
++    // Recorded ghost identified by live scans and an independently checked
++    // before/after map. Coordinates are test evidence, never runtime settings.
++    EXPECT_EQ(karto::GridStates_Occupied, rosCell(*captured, 1.38968, -.89654));
++    EXPECT_EQ(karto::GridStates_Occupied, rosCell(*legacy, 1.38968, -.89654));
++    EXPECT_EQ(karto::GridStates_Free, rosCell(*corrected, 1.38968, -.89654));
++    unsigned cleared = 0;
++    for (size_t i = 0; i < legacy->GetDataSize(); ++i) {
++      if (legacy->GetDataPointer()[i] != corrected->GetDataPointer()[i]) {
++        EXPECT_EQ(karto::GridStates_Occupied, legacy->GetDataPointer()[i]);
++        EXPECT_EQ(karto::GridStates_Free, corrected->GetDataPointer()[i]); ++cleared;
++      }
++    }
++    EXPECT_GT(cleared, 0u);
++    unsigned nearby = 0;
++    for (int row = 0; row < legacy->GetHeight(); ++row) {
++      for (int col = 0; col < legacy->GetWidth(); ++col) {
++        const karto::Vector2<kt_int32s> c(col, row);
++        if (*legacy->GetDataPointer(c) != *corrected->GetDataPointer(c)) {
++          const auto p = legacy->GridToWorld(c);
++          if (std::hypot(p.GetX()-1.38968, p.GetY()+.89654) < .4) {++nearby;}
++          std::cout << "Observed clearance cell " << p.GetX() << "," << p.GetY() << std::endl;
++        }
++      }
++    }
++    EXPECT_GT(nearby, 0u);
++    std::cout << "Actual post-removal scans=" << added << " observed old cells cleared=" << cleared << std::endl;
++  }
++}

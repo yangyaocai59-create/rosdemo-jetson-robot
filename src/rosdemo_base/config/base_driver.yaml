@@ -1,0 +1,61 @@
+rosdemo_base_driver:
+  ros__parameters:
+    # Required. Prefer /dev/serial/by-id/... and do not guess a ttyACM number.
+    transport.device: ""
+    transport.baud_rate: 115200
+    transport.read_timeout_ms: 20
+    transport.write_timeout_ms: 200
+    transport.reconnect_period_ms: 1000
+    transport.assert_dtr: true
+
+    # GET_STATUS keeps the 1.2 s firmware telemetry session alive.
+    protocol.keepalive_period_ms: 800
+    protocol.reply_timeout_ms: 500
+    protocol.report_period_ms: 1000
+
+    # R4 host safety layer. The timeout must remain below the MCU's 250 ms limit.
+    command.send_period_ms: 50
+    command.timeout_ms: 200
+    command.status_timeout_ms: 300
+    # Restricted service confirmation deadline for ~/clear_fault.
+    command.fault_clear_timeout_ms: 1500
+    command.require_calibrated_imu: false
+    imu.calibration_timeout_ms: 8000
+    # 0=legacy SI, 1=coarse RAW v1, 2=precise fractional-bias RAW v2.
+    imu.stream_mode: 2
+    command.max_linear_x_m_s: 0.20
+    command.max_angular_z_rad_s: 1.50
+
+    # Protocol-defined LF, LR, RF, RR encoder geometry and ROS names.
+    wheels.counts_per_revolution: 1560.0
+    wheels.joint_names:
+      - left_front_wheel_joint
+      - left_rear_wheel_joint
+      - right_front_wheel_joint
+      - right_rear_wheel_joint
+
+    frames.imu: imu_link
+    frames.battery: base_link
+    frames.odom: odom
+    frames.base_footprint: base_footprint
+
+    # Initial conservative variances from the calibrated stationary MPU6050
+    # characterization on 2026-09-25. Acceleration is not fused yet.
+    imu.angular_velocity_covariance_diagonal: [0.000004, 0.000004, 0.000004]
+    imu.linear_acceleration_covariance_diagonal: [0.01, 0.01, 0.01]
+
+    # R5 ground-calibrated ROS odometry geometry (ceramic tile, 2026-09-25).
+    # The STM32 command kinematics retain their firmware-owned geometry.
+    geometry.wheel_diameter_m: 0.065
+    geometry.track_width_m: 0.395
+
+    # Conservative initial planar covariance variances for wheel odometry.
+    # Order is x, y, yaw for pose and vx, vy, vyaw for twist.
+    odometry.pose_covariance_diagonal: [0.0025, 0.0025, 0.0076]
+    odometry.twist_covariance_diagonal: [0.0001, 0.0004, 0.0025]
+
+    # Only one component may own odom -> base_footprint.
+    publish_tf: false
+
+    # The ADC measures the post-DC-DC motor bus, not raw battery SOC.
+    battery.location: motor_bus_after_dc_dc

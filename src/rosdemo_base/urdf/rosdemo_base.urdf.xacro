@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="rosdemo_base">
+  <!-- Physical wheel spacing remeasured by the operator on 2026-10-17.
+       Odometry effective track width is calibrated separately. -->
+  <xacro:property name="wheelbase" value="0.185"/>
+  <xacro:property name="track_width" value="0.215"/>
+  <xacro:property name="wheel_radius" value="0.0325"/>
+  <xacro:property name="imu_height_from_base" value="0.100"/>
+
+  <link name="base_footprint"/>
+  <link name="base_link"/>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 ${imu_height_from_base}" rpy="0 0 0"/>
+  </joint>
+
+  <xacro:macro name="wheel" params="joint_name link_name x y">
+    <link name="${link_name}"/>
+    <joint name="${joint_name}" type="continuous">
+      <parent link="base_link"/>
+      <child link="${link_name}"/>
+      <origin xyz="${x} ${y} 0" rpy="0 0 0"/>
+      <!-- Protocol-positive wheel motion is physical forward. -->
+      <axis xyz="0 -1 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel
+    joint_name="left_front_wheel_joint" link_name="left_front_wheel_link"
+    x="${wheelbase / 2.0}" y="${track_width / 2.0}"/>
+  <xacro:wheel
+    joint_name="left_rear_wheel_joint" link_name="left_rear_wheel_link"
+    x="${-wheelbase / 2.0}" y="${track_width / 2.0}"/>
+  <xacro:wheel
+    joint_name="right_front_wheel_joint" link_name="right_front_wheel_link"
+    x="${wheelbase / 2.0}" y="${-track_width / 2.0}"/>
+  <xacro:wheel
+    joint_name="right_rear_wheel_joint" link_name="right_rear_wheel_link"
+    x="${-wheelbase / 2.0}" y="${-track_width / 2.0}"/>
+</robot>

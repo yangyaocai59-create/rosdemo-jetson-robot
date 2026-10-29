@@ -1,0 +1,9 @@
+repositories:
+  src/slam_toolbox:
+    type: git
+    url: https://github.com/SteveMacenski/slam_toolbox.git
+    version: 8293d21fe5c816d0405e0cc1f3eb46c70659c267
+  src/m_explore_ros2:
+    type: git
+    url: https://github.com/robo-friends/m-explore-ros2.git
+    version: 326cf8a0b487c34246bb8f3326afbcd69576dc60

@@ -1,0 +1,14 @@
+{
+  "frame_id": "map",
+  "name": "original_doorway",
+  "map_prefix": "/home/jetson/rosdemo_room_sessions/room_20261026_174551/map_003",
+  "map_sha256": "89334a010db998009a0412aea1c4330eb0ba5f5ef0b2e1ee22f443278756a97a",
+  "pose": [
+    -4.551914401417812e-17,
+    -2.954275199711933e-17,
+    8.905544154822412e-06
+  ],
+  "source": "Original mapping start_pose confirmed by user as fixed doorway; never updated from current parking or target position",
+  "departure_radius_m": 0.6,
+  "return_policy": "current_task_departure_within_doorway"
+}

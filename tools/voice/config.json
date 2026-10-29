@@ -1,0 +1,13 @@
+{
+  "device": "hw:CARD=Array,DEV=0",
+  "sample_rate": 16000,
+  "channels": 2,
+  "channel": 1,
+  "duration_s": 6,
+  "num_threads": 2,
+  "model_dir": "models/voice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+  "model_name": "sensevoice-small-int8-2024-07-17",
+  "vad_model": "models/voice/silero_vad.onnx",
+  "end_silence_s": 0.8,
+  "early_endpoint": false
+}

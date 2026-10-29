@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "repositories": [
+    {
+      "name": "slam_toolbox",
+      "path": "src/slam_toolbox",
+      "url": "https://github.com/SteveMacenski/slam_toolbox.git",
+      "commit": "8293d21fe5c816d0405e0cc1f3eb46c70659c267",
+      "patch": "dependencies/patches/slam_toolbox.patch",
+      "patch_sha256": "f91d89ebe9e9d44d3250709e7d93d265983ecb66dc4d38435e8388ead0da16ca",
+      "patched_tree": "84e4766250ea9b94b3bee9e454b517a3e272b931"
+    },
+    {
+      "name": "m_explore_ros2",
+      "path": "src/m_explore_ros2",
+      "url": "https://github.com/robo-friends/m-explore-ros2.git",
+      "commit": "326cf8a0b487c34246bb8f3326afbcd69576dc60",
+      "patch": "dependencies/patches/m_explore_ros2.patch",
+      "patch_sha256": "975e61e92ad476699be258d00cc273995d9a00b27ea1c16f3eba58ddc5198270",
+      "patched_tree": "c20e66ac78f58ac1ec802673d3af32e6ff0f1673"
+    }
+  ]
+}

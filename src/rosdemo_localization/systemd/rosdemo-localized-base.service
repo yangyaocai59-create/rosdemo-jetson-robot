@@ -1,0 +1,20 @@
+[Unit]
+Description=rosDemo ROS 2 base driver with authoritative wheel/IMU localization
+After=network.target
+
+[Service]
+Type=simple
+User=jetson
+SupplementaryGroups=dialout
+WorkingDirectory=/home/jetson/rosdemo_jetson_ws
+EnvironmentFile=/etc/rosdemo-base.env
+ExecStartPre=/bin/bash -c 'test -n "$$ROSDEMO_DEVICE"'
+ExecStart=/bin/bash -c 'source /opt/ros/humble/setup.bash && source /home/jetson/rosdemo_jetson_ws/install/setup.bash && exec ros2 launch rosdemo_localization localized_base_release.launch.py device:="$$ROSDEMO_DEVICE"'
+Restart=on-failure
+RestartSec=2
+KillSignal=SIGINT
+TimeoutStopSec=8
+Environment=ROS_DOMAIN_ID=0
+
+[Install]
+WantedBy=multi-user.target

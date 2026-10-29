@@ -1,0 +1,11 @@
+# Add as a SECOND parameter file to the existing D455 node only after mounting.
+# Do not launch a second camera driver. Existing d455.yaml remains unchanged.
+/camera/d455:
+  ros__parameters:
+    # Installed ARM64 librealsense names its filter "Pointcloud (NEON)".
+    # Confirm names via ros2 param list when changing SDK/platform.
+    pointcloud__neon_.enable: true
+    pointcloud__neon_.pointcloud_qos: SENSOR_DATA
+    pointcloud__neon_.ordered_pc: false
+    # Include valid depth even when no color texture is available.
+    pointcloud__neon_.allow_no_texture_points: true

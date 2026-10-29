@@ -1,0 +1,48 @@
+rosdemo_ekf_shadow:
+  ros__parameters:
+    frequency: 50.0
+    sensor_timeout: 0.1
+    two_d_mode: true
+    transform_time_offset: 0.0
+    transform_timeout: 0.0
+    print_diagnostics: true
+    debug: false
+    permit_corrected_publication: false
+    publish_acceleration: false
+
+    # Shadow mode must not compete with the accepted base driver for TF.
+    publish_tf: false
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # Use wheel forward velocity and the nonholonomic zero lateral velocity,
+    # not pose integrated from the same encoders. Yaw rate comes from the IMU; wheel yaw
+    # is retained for comparison. Order: x y z roll pitch yaw vx vy vz
+    # vroll vpitch vyaw ax ay az.
+    odom0: /odom
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, false,
+                   false, false, false]
+    odom0_queue_size: 10
+    odom0_nodelay: false
+    odom0_differential: false
+    odom0_relative: false
+
+    # MPU6050 has no valid orientation. Fuse only calibrated body-frame yaw
+    # rate; deliberately ignore acceleration in the first fusion stage.
+    imu0: /imu/data_raw
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_queue_size: 20
+    imu0_nodelay: false
+    imu0_differential: false
+    imu0_relative: false
+    imu0_remove_gravitational_acceleration: false
+
+    use_control: false
