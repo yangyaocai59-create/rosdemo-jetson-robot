@@ -7,10 +7,8 @@ exec 8>"${XDG_RUNTIME_DIR:-/tmp}/rosdemo-d455-detection-${UID}.lock"
 flock -n 8 || { echo 'Object detection is already running.'; exit 1; }
 source /opt/ros/humble/setup.bash
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-95}" ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}" RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-unset FASTDDS_DEFAULT_PROFILES_FILE
-export FASTRTPS_DEFAULT_PROFILES_FILE="$camera_dir/../../src/rosdemo_navigation/config/fastdds_udp.xml"
-export RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS RMW_FASTRTPS_USE_QOS_FROM_XML=0
-export PREVIEW_COLOR_TOPIC=/perception/annotated PREVIEW_PORT=8082
+source "$camera_dir/transport.sh"
+export PREVIEW_COLOR_TOPIC=/perception/annotated/compressed PREVIEW_PORT=8082
 detector_pid=''; preview_pid=''
 cleanup() {
  trap '' INT TERM

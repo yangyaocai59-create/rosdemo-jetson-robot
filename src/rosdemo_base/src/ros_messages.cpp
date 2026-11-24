@@ -358,7 +358,12 @@ diagnostic_msgs::msg::DiagnosticArray makeDiagnosticArray(
       unexpected_request;
     chassis.level = unsafe ? DiagnosticStatus::ERROR :
       ((status.runtime_state == 1U || active) ? DiagnosticStatus::OK : DiagnosticStatus::WARN);
-    chassis.message = unsafe ? "fault, E-stop, or inconsistent motion state" :
+    const bool reported_fault = invalid_state ||
+      status.runtime_state == 3U || status.runtime_state == 4U ||
+      status.runtime_fault != 0U || status.controller_fault != 0U;
+    chassis.message = unsafe ?
+      (reported_fault ? "fault, E-stop, or inconsistent motion state" :
+      "non-ACTIVE state with nonzero requested velocity") :
       (active ? "ACTIVE" :
       (status.runtime_state == 1U ? "IDLE with zero requested velocity" :
       "chassis initializing"));

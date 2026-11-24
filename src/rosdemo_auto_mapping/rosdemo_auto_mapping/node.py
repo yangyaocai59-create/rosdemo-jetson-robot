@@ -1,7 +1,7 @@
 """One goal source, existing independent safety supervisor, no velocity publisher."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import hashlib,json,math,signal,subprocess,time,shutil
+import hashlib,json,math,operator,os,signal,subprocess,time,shutil,uuid
 import numpy as np
 import yaml
 import rclpy
@@ -20,19 +20,46 @@ from std_srvs.srv import Trigger,SetBool
 from slam_toolbox.srv import SerializePoseGraph
 from tf2_ros import Buffer,TransformListener
 from visualization_msgs.msg import Marker,MarkerArray
+from unique_identifier_msgs.msg import UUID
 from .core import Grid,validate_config,envelope,permitted_center,permitted_space,pose_near,home_waypoints,frontier_candidates,check_path,approach_goal,RetryBook,CompletionGate,ReachedViewpoints,selectable_frontiers,StableInputs,planning_buffer
+from .stop_evidence import WheelStopTracker,MappingStopHandoff
+from .navigation_identity import load_navigation_transport_type
+
+
+def _goal_bytes(value):
+    raw=getattr(value,'uuid',None)
+    try:
+        # Humble's generated UUID uses numpy.uint8, not Python int. Match
+        # the established search adapter's integer-index conversion, while
+        # rejecting booleans, floats, invalid ranges and the empty UUID.
+        if len(raw)!=16 or any(isinstance(v,(bool,np.bool_)) for v in raw):return None
+        values=[operator.index(v) for v in raw]
+        if any(not 0<=v<=255 for v in values):return None
+        result=bytes(values)
+        return result if any(result) else None
+    except (TypeError,ValueError,OverflowError):return None
 
 
 class RoomMapper(Node):
-    def __init__(self,session_directory=None):
-        super().__init__('room_mapper')
+    def __init__(self,session_directory=None,*,execution_artifact=None):
+        self._managed_execution=execution_artifact is not None
+        self._managed_activated=False
+        # Managed configuration is supplied by the inherited parent channel,
+        # never by ambient ROS arguments or a public start service.
+        super().__init__('room_mapper',use_global_arguments=not self._managed_execution)
         self.declare_parameter('session_directory',str(session_directory) if session_directory else '');self.folder=Path(self.get_parameter('session_directory').value)
-        self.c=validate_config(yaml.safe_load((self.folder/'room.yaml').read_text()))
-        session=json.loads((self.folder/'session.json').read_text()) if (self.folder/'session.json').is_file() else {}
+        self.task_id=os.environ.get('ROSDEMO_TASK_ID') or 'mapping-'+hashlib.sha256(str(self.folder.resolve()).encode()).hexdigest()[:32]
+        from .session_plan import load_session_plan
+        if self._managed_execution:
+            from .managed_executor import load_prepared_session
+            session,artifacts=load_prepared_session(execution_artifact)
+            if str(self.folder)!=execution_artifact['session_directory']:
+                raise ValueError('Managed mapping directory changed')
+        else:session,artifacts=load_session_plan(self.folder,allow_legacy=True)
+        self.c=validate_config(yaml.safe_load(artifacts['room.yaml']))
         self.reached=ReachedViewpoints(session.get('visited_viewpoints',[]));self.navigation_target=None
         self.startup_stability=StableInputs(self.c['startup_ready_stable_s'])
-        nav_file=self.folder/'nav2.yaml'
-        checker=yaml.safe_load(nav_file.read_text())['controller_server']['ros__parameters']['goal_checker'] if nav_file.is_file() else {}
+        checker=yaml.safe_load(artifacts['nav2.yaml'])['controller_server']['ros__parameters']['goal_checker'] if 'nav2.yaml' in artifacts else {}
         self.goal_xy_tolerance=float(checker.get('xy_goal_tolerance',.10));self.goal_yaw_tolerance=float(checker.get('yaw_goal_tolerance',.15))
         self.resume_return_only=session.get('resume_stage')=='return'
         self.corner_entry_completed=bool(session.get('corner_entry_completed',False))
@@ -40,7 +67,7 @@ class RoomMapper(Node):
         self.log=(self.folder/'events.jsonl').open('a',buffering=1)
         self.phase='WAITING_INPUTS' if session.get('autostart',False) else 'PAUSED';self.reason='Waiting for fresh sensors, map, TF and safety gates' if self.phase=='WAITING_INPUTS' else 'Ready for explicit start';self.startup_requested=time.monotonic();self.map_observations=0;self.last_map_stamp=None
         self.map=None;self.costmap=None;self.map_received=0.;self.cost_received=0.
-        self.supervisor={};self.super_received=0.;self.wheels=None;self.wheels_received=0.;self.zero_since=None
+        self.supervisor={};self.super_received=0.;self.wheels=None;self.wheels_received=0.;self.stop_tracker=WheelStopTracker();self.stop_handoff=None;self.nav_submission_uncertain=False
         self.start_pose=session.get('original_start_pose');self.pose=None;self.session_started=None;self.goal=None;self.goal_handle=None;self.pending=None;self.action_epoch=0;self.goal_role='exploration'
         self.mapping_complete=bool(session.get('resume_mapping_complete',False));self.mapping_finish_reason=session.get('resume_mapping_finish_reason');self.returning=False;self.return_state='NOT_REQUESTED';self.return_reason='';self.return_deadline=None;self.return_attempts=0;self.return_next_plan=0.;self.return_targets=[];self.return_leg=0;self.motion_seen=False;self.after_save='final'
         self.goal_started=None;self.worker=None;self.next_plan=0.;self.analysis=None;self.last_candidates=[]
@@ -60,11 +87,15 @@ class RoomMapper(Node):
         self.heartbeat=self.create_publisher(Bool,'/central_patrol/heartbeat',10)
         self.enable=self.create_client(SetBool,'/exploration/set_enabled');self.cancel=self.create_client(CancelGoal,'/navigate_to_pose/_action/cancel_goal')
         self.serialize=self.create_client(SerializePoseGraph,'/slam_toolbox/serialize_map')
-        self.planner=ActionClient(self,ComputePathToPose,'/compute_path_to_pose');self.navigator=ActionClient(self,NavigateToPose,'/navigate_to_pose')
+        self.planner=ActionClient(self,ComputePathToPose,'/compute_path_to_pose')
+        transport=load_navigation_transport_type()
+        raw_navigator=ActionClient(self,NavigateToPose,'/navigate_to_pose')
+        self.navigator=transport(raw_navigator,task_id=self.task_id,
+            make_goal_id=lambda:UUID(uuid=list(uuid.uuid4().bytes)),goal_bytes=_goal_bytes)
         self.control_services=[self.create_service(Trigger,'/auto_mapping/start',self.start),self.create_service(Trigger,'/auto_mapping/pause',self.pause),self.create_service(Trigger,'/auto_mapping/finish',self.finish),self.create_service(Trigger,'/auto_mapping/return_home',self.return_home)]
         self.last_disk_check=0.;self.disk_error='';self.last_publish=0.;self.timer=self.create_timer(.1,self.tick);self.publish_boundary();self.event('initialized',config=self.c)
 
-    def event(self,name,**kw):self.log.write(json.dumps({'event':name,'wall_s':time.time(),'phase':self.phase,**kw})+'\n')
+    def event(self,name,**kw):self.log.write(json.dumps({'event':name,'wall_s':time.time(),'phase':self.phase,'task_id':self.task_id,'navigation_identity':self.navigator.report(),**kw})+'\n')
     def on_map(self,m):
         if m.header.frame_id!='map' or not m.info.width or len(m.data)!=m.info.width*m.info.height:return
         stamp=(m.header.stamp.sec,m.header.stamp.nanosec)
@@ -80,6 +111,7 @@ class RoomMapper(Node):
         except (ValueError,TypeError):pass
     def on_wheels(self,m):
         self.wheels=list(m.velocity);self.wheels_received=time.monotonic()
+        self.stop_tracker.observe(self.wheels_received,m.header.stamp.sec*1000000000+m.header.stamp.nanosec,self.wheels)
         if self.session_started is not None and not self.motion_seen and any(abs(v)>.05 for v in self.wheels):
             self.motion_seen=True;self.event('first_wheel_motion',latency_s=time.monotonic()-self.session_started)
     def get_pose(self):
@@ -105,14 +137,29 @@ class RoomMapper(Node):
             self.corner_entry_active=False;self.corner_entry_completed=True;self.publish_boundary();self.event('corner_entry_completed',pose=self.pose)
         return ''
     def stopped(self):
-        now=time.monotonic();zero=self.wheels is not None and len(self.wheels)==4 and now-self.wheels_received<.5 and all(abs(v)<1e-6 for v in self.wheels)
-        if not zero:self.zero_since=None;return False
-        if self.zero_since is None:self.zero_since=now
-        return now-self.zero_since>=1.
+        return self.stop_tracker.stopped(time.monotonic())
+    def execution_observation(self,*,activated):
+        """Owning executor's current state; neither a motion grant nor a timer.
+
+        Candidate assembly must supply the activation acknowledgement from its
+        original Manager. Legacy main does not call this or change routing.
+        """
+        from .navigation_identity import load_mapping_execution_projector
+        projector=load_mapping_execution_projector()
+        ready=not self.readiness()
+        if not activated:
+            ready=ready and self.supervisor.get('enabled') is False and self.stopped() and self.map_observations>=3
+        return projector(self.phase,task_id=self.task_id,navigation=self.navigator.control_observation(),
+                         ready=bool(ready),activated=activated,after_save=getattr(self,'after_save','final'),
+                         stop_cause=getattr(self,'stop_cause',None))
     def request_enable(self,enabled):
+        if enabled and getattr(self,'_managed_execution',False) and not self._managed_activated:
+            raise RuntimeError('Managed mapping activation required')
         if not self.enable.service_is_ready():raise RuntimeError('Supervisor control unavailable')
         return self.enable.call_async(SetBool.Request(data=enabled))
     def start(self,req,res):
+        if getattr(self,'_managed_execution',False):
+            res.success=False;res.message='Managed mapping starts only through its owning task';return res
         if self.phase=='WAITING_INPUTS':res.success=True;res.message='Automatic start already queued; monitor status';return res
         if self.phase!='PAUSED':res.success=False;res.message='Session must be PAUSED; terminal sessions require a new session';return res
         error=self.readiness()
@@ -122,6 +169,8 @@ class RoomMapper(Node):
         if self.returning and self.return_state=='CANCELLED':self.returning=False;self.resume_return_only=True
         self.begin_start();res.success=True;res.message='Start requested; monitor /auto_mapping/state';return res
     def begin_start(self):
+        if getattr(self,'_managed_execution',False) and not self._managed_activated:
+            raise RuntimeError('Managed mapping activation required')
         if self.resume_return_only:
             self.resume_return_only=False;self.prepare_return();return
         self.pending=('enable',self.request_enable(True),time.monotonic()+5);self.phase='STARTING';self.reason='Enabling independent supervisor'
@@ -134,6 +183,8 @@ class RoomMapper(Node):
         if self.phase in ('DONE','FAULT','PARTIAL','SAVING'):res.success=False;res.message='Already stopped/finalizing';return res
         self.stop('operator_finish','PARTIAL');res.success=True;res.message='Stopping and saving partial result';return res
     def return_home(self,req,res):
+        if getattr(self,'_managed_execution',False):
+            res.success=False;res.message='Managed mapping return is owned by the task lifecycle';return res
         if self.phase in ('STOPPING','SAVING','STARTING','ARMING','FAULT') or self.returning:res.success=False;res.message='Busy, faulted, or already returning';return res
         error=self.readiness()
         if error:res.success=False;res.message=error;return res
@@ -154,16 +205,26 @@ class RoomMapper(Node):
     def return_failed(self,reason):
         self.return_state='FAILED';self.return_reason=reason;self.stop('return_failed: '+reason,'PARTIAL')
     def stop(self,reason,terminal,resume=False,after_save=None):
+        self.stop_started=time.monotonic();self.stop_tracker.reset()
+        prior=self.pending
+        send_future=prior[1] if prior and prior[0]=='nav_send' else None
+        result_future=prior[1] if prior and prior[0]=='nav_result' else None
+        goal_unknown=self.nav_submission_uncertain or bool(result_future is not None and self.goal_handle is None)
         self.event('stop_requested',reason=reason,terminal=terminal);self.reason=reason;self.stop_cause=terminal;self.resume_after_save=resume
         self.after_save=after_save or ('resume' if resume else 'final')
         if self.returning and terminal in ('FAULT','PAUSED'):
             self.return_state='FAILED' if terminal=='FAULT' else 'CANCELLED';self.return_reason=reason
         self.action_epoch+=1;self.phase='STOPPING';self.save_label=reason;self.pending=None;self.goal=None
         if self.worker:self.worker.cancel();self.worker=None
-        if self.enable.service_is_ready():self.request_enable(False)
-        if self.cancel.service_is_ready():self.cancel.call_async(CancelGoal.Request())
-        if self.goal_handle:self.goal_handle.cancel_goal_async()
-        self.stop_started=time.monotonic();self.zero_since=None
+        pause_future=None
+        try:
+            if self.enable.service_is_ready():pause_future=self.request_enable(False)
+        except Exception as exc:self.event('pause_request_failed',error=type(exc).__name__)
+        try:
+            if self.cancel.service_is_ready():self.cancel.call_async(CancelGoal.Request())
+        except Exception as exc:self.event('cancel_all_request_failed',error=type(exc).__name__)
+        self.stop_handoff=MappingStopHandoff(self.stop_started,pause_future,send_future,self.goal_handle,result_future,goal_unknown)
+        self.stop_handoff.poll(time.monotonic(),self.supervisor,self.super_received)
     def publish_boundary(self):
         if self.c['mode']!='rectangle':return
         b=envelope(self.c);res=.05;margin=1.
@@ -209,6 +270,7 @@ class RoomMapper(Node):
             if time.monotonic()>deadline:self.stop('Action/service response timeout: '+kind,'FAULT')
             return
         self.pending=None
+        if kind=='nav_send':self.nav_submission_uncertain=True
         try:
             result=f.result()
             if kind=='enable':
@@ -227,13 +289,20 @@ class RoomMapper(Node):
                 self.navigation_target=nav_target
                 q=NavigateToPose.Goal();q.pose=self.pose_msg(nav_target);self.action_epoch+=1;epoch=self.action_epoch
                 self.phase='RETURNING' if self.goal_role=='return' else 'NAVIGATING';self.goal_started=time.monotonic()
-                future=self.navigator.send_goal_async(q);self.pending=('nav_send',future,time.monotonic()+8);future.add_done_callback(lambda f,e=epoch:self.late_goal_guard(f,e));self.event('path_checked',goal=self.goal,role=self.goal_role,path_length_m=sum(math.dist(a,b) for a,b in zip(points,points[1:])))
+                self.nav_submission_uncertain=True
+                future=self.navigator.send_goal_async(q);self.pending=('nav_send',future,time.monotonic()+8);self.nav_submission_uncertain=False
+                future.add_done_callback(lambda f,e=epoch:self.late_goal_guard(f,e));self.event('path_checked',goal=self.goal,role=self.goal_role,path_length_m=sum(math.dist(a,b) for a,b in zip(points,points[1:])))
             elif kind=='nav_send':
-                if not result or not result.accepted:self.failed_goal('Navigator rejected candidate');return
-                self.goal_handle=result;self.pending=('nav_result',result.get_result_async(),self.return_deadline if self.goal_role=='return' else time.monotonic()+self.c['goal_timeout_s'])
+                if result is None:raise RuntimeError('Navigator acceptance response missing')
+                if not result.accepted:
+                    self.nav_submission_uncertain=False;self.failed_goal('Navigator rejected candidate');return
+                self.goal_handle=result;self.nav_submission_uncertain=False
+                self.pending=('nav_result',result.get_result_async(),self.return_deadline if self.goal_role=='return' else time.monotonic()+self.c['goal_timeout_s'])
             elif kind=='nav_result':
+                if result is None or type(result.status) is not int or result.status not in (4,5,6):raise RuntimeError('Navigator result not terminal')
                 if result and result.status==4:
-                    if self.goal_role=='return':self.phase='RETURN_VERIFY';self.reason='Verifying home pose and fresh four-wheel zero';self.verify_deadline=min(self.return_deadline,time.monotonic()+8);self.zero_since=None;self.event('return_navigation_succeeded');return
+                    self.goal_handle=None
+                    if self.goal_role=='return':self.phase='RETURN_VERIFY';self.reason='Verifying home pose and fresh four-wheel zero';self.verify_deadline=min(self.return_deadline,time.monotonic()+8);self.stop_tracker.reset();self.event('return_navigation_succeeded');return
                     if self.navigation_target:self.reached.remember(self.navigation_target)
                     self.event('goal_reached',goal=self.goal,visited_viewpoint=self.navigation_target);self.retry.success(self.goal);self.last_progress=time.monotonic();self.goal=None;self.goal_handle=None;self.phase='EXPLORING';self.next_plan=time.monotonic()+self.c['plan_period_s']
                 else:self.failed_goal('Navigation blocked/failed; retry after cooldown')
@@ -283,9 +352,17 @@ class RoomMapper(Node):
     def atomic_json(dest,value):
         tmp=dest.with_suffix(dest.suffix+'.tmp');tmp.write_text(json.dumps(value,indent=2)+'\n');tmp.replace(dest)
     def write_result(self,saved):
-        self.atomic_json(self.folder/'result.json',{'state':self.phase,'reason':self.reason,'stopped_verified':self.stopped(),'saved':saved,'last_save':self.last_save,'unreachable_targets':self.retry.rows,'visited_viewpoints':self.reached.rows,'exploration_analysis':self.analysis,'elapsed_s':time.monotonic()-self.session_started if self.session_started else 0,'complete_means':'fresh safe map, stable absence of significant frontiers and unresolved targets; successful home return when enabled; not 100% visibility','start_pose':self.start_pose,**self.mission_fields()})
+        handoff=self.stop_handoff.poll(time.monotonic(),self.supervisor,self.super_received) if self.stop_handoff else {'verified':False,'reason':'handoff_not_started'}
+        wheel_evidence=self.stop_tracker.evidence(time.monotonic())
+        self.persist_mapping_result({'state':self.phase,'reason':self.reason,'task_id':self.task_id,'navigation_identity':self.navigator.report(),'stopped_verified':wheel_evidence['verified'],'wheel_stop_evidence':wheel_evidence,'handoff_verified':handoff['verified'],'handoff_evidence':handoff,'saved':saved,'last_save':self.last_save,'unreachable_targets':self.retry.rows,'visited_viewpoints':self.reached.rows,'exploration_analysis':self.analysis,'elapsed_s':time.monotonic()-self.session_started if self.session_started else 0,'complete_means':'fresh safe map, stable absence of significant frontiers and unresolved targets; successful home return when enabled; not 100% visibility','start_pose':self.start_pose,**self.mission_fields()})
     def mission_fields(self):
-        return {'mapping_complete':self.mapping_complete,'mapping_finish_reason':self.mapping_finish_reason,'return_state':self.return_state,'return_reason':self.return_reason,'return_patch_active_at_save':self.corner_entry_active and self.returning}
+        return {'state_schema_version':2,'task_id':self.task_id,'navigation_identity':self.navigator.report(),'mapping_complete':self.mapping_complete,'mapping_finish_reason':self.mapping_finish_reason,'return_state':self.return_state,'return_reason':self.return_reason,'return_patch_active_at_save':self.corner_entry_active and self.returning}
+    def persist_mapping_result(self,value):
+        # The managed executor adds its cleanup/error envelope only after its
+        # own teardown. Preserve the original mapper evidence independently.
+        managed=getattr(self,'_managed_execution',False)
+        self.atomic_json(self.folder/('mapping_result.json' if managed else 'result.json'),value)
+        self.final_mapping_result=value
     def return_tick(self,now):
         if self.phase=='RETURN_VERIFY':
             target=self.return_targets[self.return_leg]
@@ -325,8 +402,9 @@ class RoomMapper(Node):
                 self.phase='FAULT';self.reason='Startup inputs timeout: '+self.reason;self.event('startup_failed',reason=self.reason);self.write_result(False)
             return
         if self.phase=='STOPPING':
-            if self.stopped() and not self.supervisor.get('enabled',True):self.begin_save()
-            elif now-self.stop_started>10:self.phase='FAULT';self.reason='Stop not verified; do not save pose or resume';self.write_result(False)
+            handoff=self.stop_handoff.poll(now,self.supervisor,self.super_received)
+            if self.stopped() and handoff['verified']:self.begin_save()
+            elif now-self.stop_started>10:self.phase='FAULT';self.reason='Stop or navigation handoff not verified; do not save pose or resume';self.write_result(False)
             return
         if self.phase=='SAVING':self.save_tick();return
         if self.phase in ('PAUSED','DONE','FAULT','PARTIAL'):return
@@ -377,6 +455,8 @@ class RoomMapper(Node):
 
 
 def main(args=None):
+    if 'ROSDEMO_EXECUTOR_HEALTH_FD' in os.environ:
+        raise RuntimeError('Inherited task control requires room_mapper_managed, not the legacy mapper')
     rclpy.init(args=args);n=RoomMapper()
     try:rclpy.spin(n)
     except (KeyboardInterrupt,rclpy.executors.ExternalShutdownException):pass
@@ -387,4 +467,4 @@ def main(args=None):
             if n.cancel.service_is_ready():n.cancel.call_async(CancelGoal.Request())
             end=time.monotonic()+.5
             while time.monotonic()<end:rclpy.spin_once(n,timeout_sec=.05)
-        n.pool.shutdown(wait=False,cancel_futures=True);n.log.close();n.destroy_node();rclpy.try_shutdown()
+        n.pool.shutdown(wait=False,cancel_futures=True);n.navigator.destroy();n.planner.destroy();n.log.close();n.destroy_node();rclpy.try_shutdown()

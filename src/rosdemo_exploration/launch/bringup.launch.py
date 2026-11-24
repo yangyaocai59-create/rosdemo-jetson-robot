@@ -34,6 +34,18 @@ def supervisor_exit(event,context):
 
 def setup(context):
     share = Path(get_package_share_directory('rosdemo_exploration'))
+    backend=LaunchConfiguration('control_backend',default='legacy').perform(context)
+    if backend not in ('legacy','lease_v1'):raise ValueError('unsupported control backend')
+    authority_arguments={name:LaunchConfiguration(name,default='').perform(context)
+                         for name in ('authority_socket','authority_generation','authority_boot_id')}
+    private_prefix=LaunchConfiguration('localization_private_prefix',default='').perform(context)
+    if backend=='lease_v1':
+        from rosdemo_motion_guard.routing import lease_route
+        from rosdemo_localization_context.endpoints import endpoint_plan
+        endpoint_plan(private_prefix)
+        lease_route(enable_motion=LaunchConfiguration('enable_motion').perform(context).lower()=='true',
+            socket_path=authority_arguments['authority_socket'],
+            authority_generation=authority_arguments['authority_generation'],boot_id=authority_arguments['authority_boot_id'])
     device = LaunchConfiguration('device').perform(context)
     lidar = LaunchConfiguration('lidar_port').perform(context)
     for port in (device, lidar):
@@ -67,10 +79,11 @@ def setup(context):
             raise ValueError('Localization requires saved graph and finite map_start_pose')
         slam = include('rosdemo_mapping', 'localization.launch.py', {
             'params_file': str(slam_params), 'map_file_name': str(prefix),
+            'localization_private_prefix':private_prefix,
             **{k:str(v) for k,v in zip(('initial_x','initial_y','initial_yaw'),initial_pose)}})
     else:
         slam = include('rosdemo_mapping', 'mapping.launch.py',
-                       {'slam_params_file': str(slam_params)})
+                       {'slam_params_file': str(slam_params),'localization_private_prefix':private_prefix})
     if mapper_config.get('restamp_tf', False) or mapper_config.get('occupancy_grid_snapshot', False):
         marker = Path(get_package_share_directory('slam_toolbox')) / 'rosdemo_runtime_patch.json'
         if not marker.is_file():
@@ -111,6 +124,7 @@ def setup(context):
                    name='exploration_session', output='screen', parameters=[{
                        'max_run_s': float(LaunchConfiguration('max_run_s').perform(context)),
                        'enable_motion': motion == 'true', 'external_navigation': external,
+                       'expected_cmd_vel_publisher':'foundation_lease_guard' if backend=='lease_v1' else 'scan_cmd_vel_guard',
                        'require_nav2_startup_ready': True,
                        'patrol_bounds': [float(v) for v in bounds] if external else [0.0]*4}])
     explorer = Node(package='explore_lite', executable='explore', name='explore_node',
@@ -136,6 +150,7 @@ def setup(context):
             # are sent until the explicit exploration start service succeeds.
             TimerAction(period=16.0, actions=[include('rosdemo_navigation', 'navigation.launch.py', {
                 'enable_motion': motion,
+                'control_backend':backend,**authority_arguments,
                 'params_file': str(nav_params)}),
                 manager] + ([] if external else [explorer]))]
 
@@ -148,6 +163,11 @@ def generate_launch_description():
                               'usb-Silicon_Labs_CP2102N_USB_to_UART_Bridge_Controller_'
                               'baf1a0e6536eef11a515e7c2c169b110-if00-port0'),
         DeclareLaunchArgument('enable_motion', default_value='false'),
+        DeclareLaunchArgument('control_backend',default_value='legacy'),
+        DeclareLaunchArgument('authority_socket',default_value=''),
+        DeclareLaunchArgument('authority_generation',default_value=''),
+        DeclareLaunchArgument('authority_boot_id',default_value=''),
+        DeclareLaunchArgument('localization_private_prefix',default_value=''),
         DeclareLaunchArgument('max_run_s', default_value='60.0'),
         DeclareLaunchArgument('external_navigation', default_value='false',
             description='Use bounded external waypoints instead of frontier exploration'),

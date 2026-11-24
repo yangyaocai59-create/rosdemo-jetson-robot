@@ -58,7 +58,7 @@ class Fixture(Node):
   self.state.publish(String(data=json.dumps({'enabled':self.enabled,'ready_error':self.error,'external_navigation':True,'reason':'fixture','motion_output':False})))
 f=Fixture();ex=MultiThreadedExecutor(num_threads=3);ex.add_node(f);thread=threading.Thread(target=ex.spin,daemon=True);thread.start()
 root=Path(os.environ['ROOM_TEST_OUTPUT']);root.mkdir(parents=True,exist_ok=True);config=yaml.safe_load((Path(__file__).resolve().parents[1]/'config/room.yaml').read_text());config.update(max_duration_s=90.,completion_stable_s=15.,plan_period_s=1.,retry_delay_s=5.)
-folder=root/'complete';folder.mkdir();(folder/'room.yaml').write_text(yaml.safe_dump(config));node=RoomMapper.__new__(RoomMapper)
+folder=root/'complete';folder.mkdir();(folder/'room.yaml').write_text(yaml.safe_dump(config));(folder/'session.json').write_text('{"autostart": false}');node=RoomMapper.__new__(RoomMapper)
 # Provide constructor parameter through Node command arguments.
 old=sys.argv;sys.argv=['room_mapper','--ros-args','-p','session_directory:='+str(folder)];node=RoomMapper(folder);sys.argv=old
 ex.add_node(node)
@@ -83,7 +83,7 @@ try:
  result={'explicit_start_only':True,'frontier_goal_sent':f.goal_positions,'stable_completion':True,'real_grid_saved':True,'mock_graph_only':True,'motion_publishers':[],'phase':node.phase,'temporary_blockage_retried':True,'periodic_save_and_resume':True,'total_timer_not_reset':True,'checked_return_to_original_start':True}
  # A second session checks latched sensor/supervisor fault is partial/fault, never complete.
  ex.remove_node(node);node.planner.destroy();node.navigator.destroy();node.listener.unregister();node.pool.shutdown(wait=True);node.log.close();node.destroy_node();time.sleep(2);f.room_closed=False;f.enabled=False
- folder=root/'fault';folder.mkdir();(folder/'room.yaml').write_text(yaml.safe_dump(config));sys.argv=['room_mapper','--ros-args','-p','session_directory:='+str(folder)];node=RoomMapper(folder);sys.argv=old;ex.add_node(node);wait(lambda:node.map is not None and node.pose is not None and node.supervisor,8);wait(lambda:node.get_node_names().count('room_mapper')==1,15);time.sleep(1.3);call('start');wait(lambda:node.phase not in ('PAUSED','STARTING','ARMING'),8);f.error='Base fault: HEALTH_MANAGER';f.enabled=False
+ folder=root/'fault';folder.mkdir();(folder/'room.yaml').write_text(yaml.safe_dump(config));(folder/'session.json').write_text('{"autostart": false}');sys.argv=['room_mapper','--ros-args','-p','session_directory:='+str(folder)];node=RoomMapper(folder);sys.argv=old;ex.add_node(node);wait(lambda:node.map is not None and node.pose is not None and node.supervisor,8);wait(lambda:node.get_node_names().count('room_mapper')==1,15);time.sleep(1.3);call('start');wait(lambda:node.phase not in ('PAUSED','STARTING','ARMING'),8);f.error='Base fault: HEALTH_MANAGER';f.enabled=False
  wait(lambda:node.phase in ('FAULT','PARTIAL'),35);assert node.phase=='FAULT';assert node.last_save and not node.last_save['mapping_complete'];result['fault_stops_and_saves_partial']=True
  (root/'result.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2))
 finally:

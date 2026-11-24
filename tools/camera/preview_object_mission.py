@@ -24,12 +24,16 @@ def xy_cell(x,y,origin,res):return (math.floor((y-origin[1])/res),math.floor((x-
 
 def cell_xy(r,c,origin,res):return (origin[0]+(c+.5)*res,origin[1]+(r+.5)*res)
 
-def astar(safe,start,goal):
+def astar(safe,start,goal,*,check_cancelled=lambda:None):
+    check_cancelled()
     h,w=safe.shape
     valid=lambda p:0<=p[0]<h and 0<=p[1]<w and safe[p]
     if not valid(start) or not valid(goal):return None
     todo=[(0.,0.,start)];cost={start:0.};parents={}
+    iterations=0
     while todo:
+        if iterations%128==0:check_cancelled()
+        iterations+=1
         _,g,p=heapq.heappop(todo)
         if g>cost[p]+1e-9:continue
         if p==goal:

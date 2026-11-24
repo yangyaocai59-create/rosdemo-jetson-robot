@@ -1,0 +1,290 @@
+{
+  "schema_version": 1,
+  "created_unix_s": 1793536291.6604373,
+  "scope": "P0 pre-change workspace only; not proof of running code or hardware state",
+  "hostname": "yahboom",
+  "python": "3.10.12",
+  "ros_distribution": "humble: installation directory observed",
+  "git_branch": {
+    "returncode": 0,
+    "output": "feature/runtime-mode-manager"
+  },
+  "git_status": {
+    "returncode": 0,
+    "output": "M README.md\n M src/rosdemo_base/src/ros_messages.cpp\n M src/rosdemo_base/test/test_ros_messages.cpp\n M src/rosdemo_exploration/scripts/exploration_session.py\n M tools/camera/SEARCH_QUICKSTART.md\n M tools/camera/capture_object.py\n M tools/camera/detect_objects.py\n M tools/camera/prepare_object_search.py\n M tools/camera/preview.py\n M tools/camera/run_object_search.py\n M tools/camera/search_policy.py\n M tools/camera/search_result.py\n M tools/camera/start_d455_preview.sh\n M tools/camera/start_detection.sh\n M tools/camera/tests/test_candidate_stop.py\n M tools/camera/tests/test_detection_rgb_fallback.py\n M tools/camera/tests/test_search_result.py\n M tools/exploration_monitor.py\n M tools/object_search.sh\n M tools/tasks/README.md\n M tools/tasks/index.html\n M tools/tasks/mapping_adapter.py\n M tools/tasks/preflight.py\n M tools/tasks/prepare_environment.py\n M tools/tasks/server.py\n M tools/tasks/task_manager.py\n M tools/tasks/tests/test_environment.py\n M tools/tasks/tests/test_http.py\n M tools/tasks/tests/test_manager.py\n M tools/tasks/tests/test_mapping.py\n M tools/tasks/voice_bridge.py\n M tools/voice/README.md\n M tools/voice/intent.py\n M tools/voice/tests/test_voice.py\n?? config/robot_policy.json\n?? docs/ROBOT_OPERATIONS.md\n?? docs/acceptance/FAULT_REPORTING_20261101.md\n?? docs/acceptance/FOUNDATION_CANDIDATE_20261030.md\n?? docs/acceptance/FOUNDATION_CONFIG_AUDIT_20261030.md\n?? docs/acceptance/FOUNDATION_MAINTENANCE_20261030.md\n?? docs/acceptance/FOUNDATION_OBSERVATION_20261030.md\n?? docs/acceptance/FOUNDATION_OFFLINE_20261030.md\n?? docs/acceptance/FOUNDATION_RESULT_CONSISTENCY_20261030.md\n?? docs/acceptance/FOUNDATION_RUNTIME_PARAMETERS_20261030.md\n?? docs/acceptance/FOUNDATION_SIX_IMPROVEMENTS_20261101.md\n?? docs/acceptance/FOUNDATION_STATIC_20261030.md\n?? docs/acceptance/FRAMEWORK_FOLLOWUP_20261101.md\n?? docs/acceptance/FRAMEWORK_OPTIMIZATION_20261029.md\n?? docs/acceptance/INPUT_LIFECYCLE_HARDENING_20261101.md\n?? docs/acceptance/OPERATIONS_DIAGNOSTICS_20261101.md\n?? docs/acceptance/POST_VISION_REVIEW_20261101.md\n?? docs/acceptance/RUNTIME_VISION_STARTUP_20261101.md\n?? docs/acceptance/SEARCH_GAP_WHEEL_REVIEW_20261101.md\n?? docs/acceptance/SEARCH_LIVE_20261101.md\n?? docs/acceptance/SEARCH_READINESS_CLOSEOUT_20261101.md\n?? docs/acceptance/SEARCH_SHUTDOWN_HARDENING_20261101.md\n?? docs/acceptance/STATIC_VISION_REVIEW_20261101.md\n?? docs/acceptance/TF_DELAY_REVIEW_20261031.md\n?? docs/acceptance/VISION_DIAGNOSTICS_PREVIEW_20261031.md\n?? docs/acceptance/VISION_FRAME_HANDOFF_20261031.md\n?? docs/acceptance/VISION_LOCAL_TRANSPORT_20261031.md\n?? docs/architecture/API_V1.md\n?? docs/architecture/CONFIGURATION_PRECEDENCE.md\n?? docs/architecture/EMBODIED_ROBOT_DEVELOPMENT_PLAN_V1.md\n?? docs/architecture/FOUNDATION_INTEGRATION_BOUNDARIES.md\n?? docs/architecture/FOUNDATION_ROADMAP.md\n?? docs/architecture/FOUNDATION_SIX_IMPROVEMENTS_20261101.md\n?? docs/architecture/FRAMEWORK_CURRENT.md\n?? docs/architecture/MAINTENANCE_REPORT.md\n?? docs/architecture/RUNTIME_PARAMETER_AUDIT.md\n?? docs/architecture/SEARCH_SKILL_BOUNDARIES.md\n?? docs/progress/FRAMEWORK_OPTIMIZATION_PROGRESS.md\n?? docs/progress/NEXT_VALIDATION_CHECKLIST.md\n?? docs/progress/SPEECH_OUTPUT_20261101.md\n?? tools/camera/VISION_RUNTIME.md\n?? tools/camera/candidate_continuity.py\n?? tools/camera/capture_validation.py\n?? tools/camera/check_vision.py\n?? tools/camera/fastdds_vision_shm.xml\n?? tools/camera/frame_buffer.py\n?? tools/camera/image_validation.py\n?? tools/camera/observation_decision.py\n?? tools/camera/observation_diagnostics.py\n?? tools/camera/preview_cache.py\n?? tools/camera/search_cleanup.py\n?? tools/camera/tests/test_candidate_continuity.py\n?? tools/camera/tests/test_capture_validation.py\n?? tools/camera/tests/test_detection_contract.py\n?? tools/camera/tests/test_empty_view.py\n?? tools/camera/tests/test_frame_buffer.py\n?? tools/camera/tests/test_generic_target.py\n?? tools/camera/tests/test_image_input.py\n?? tools/camera/tests/test_observation_decision.py\n?? tools/camera/tests/test_observation_diagnostics.py\n?? tools/camera/tests/test_planning_spin.py\n?? tools/camera/tests/test_preview_demand.py\n?? tools/camera/tests/test_search_cleanup.py\n?? tools/camera/tests/test_vision_diagnostics.py\n?? tools/camera/transport.sh\n?? tools/camera/vision_metrics.py\n?? tools/framework/README.md\n?? tools/framework/announcements.py\n?? tools/framework/config_audit.py\n?? tools/framework/config_inventory.py\n?? tools/framework/contracts.py\n?? tools/framework/errors.py\n?? tools/framework/evidence.py\n?? tools/framework/executor_status.py\n?? tools/framework/fault_attribution.py\n?? tools/framework/observation.py\n?? tools/framework/persistence.py\n?? tools/framework/places.py\n?? tools/framework/policy.py\n?? tools/framework/power_status.py\n?? tools/framework/readiness.py\n?? tools/framework/resource_trend.py\n?? tools/framework/result_contract.py\n?? tools/framework/runtime_parameters.py\n?? tools/framework/sensor_health.py\n?? tools/framework/service_identity.py\n?? tools/framework/storage.py\n?? tools/framework/storage_audit.py\n?? tools/framework/stream_timing.py\n?? tools/framework/system_status.py\n?? tools/framework/task_metrics.py\n?? tools/framework/task_summary.py\n?? tools/framework/tests/test_announcement_lifecycle.py\n?? tools/framework/tests/test_configuration_sources.py\n?? tools/framework/tests/test_evidence.py\n?? tools/framework/tests/test_executor_status.py\n?? tools/framework/tests/test_fault_attribution.py\n?? tools/framework/tests/test_foundation.py\n?? tools/framework/tests/test_maintenance_audit.py\n?? tools/framework/tests/test_persistence.py\n?? tools/framework/tests/test_places.py\n?? tools/framework/tests/test_power_status.py\n?? tools/framework/tests/test_readiness.py\n?? tools/framework/tests/test_resource_trend.py\n?? tools/framework/tests/test_result_contract.py\n?? tools/framework/tests/test_runtime_parameters.py\n?? tools/framework/tests/test_sensor_health.py\n?? tools/framework/tests/test_service_identity.py\n?? tools/framework/tests/test_storage.py\n?? tools/framework/tests/test_stream_timing.py\n?? tools/framework/tests/test_supervisor_contract.py\n?? tools/framework/tests/test_task_metrics.py\n?? tools/framework/tests/test_task_summary.py\n?? tools/framework/tests/test_tf_policy.py\n?? tools/framework/tests/test_typed_failures.py\n?? tools/framework/tests/test_wheel_fault_evidence.py\n?? tools/framework/tests/test_world_freshness.py\n?? tools/framework/tf_policy.py\n?? tools/framework/wheel_fault_evidence.py\n?? tools/framework/world.py\n?? tools/maintenance_report.py\n?? tools/runtime.sh\n?? tools/runtime/client.py\n?? tools/runtime/manager.py\n?? tools/runtime/post_vision_checks.py\n?? tools/runtime/post_vision_probe.py\n?? tools/runtime/report.py\n?? tools/runtime/startup_probe.py\n?? tools/runtime/tests/test_modes.py\n?? tools/runtime/tests/test_post_vision_checks.py\n?? tools/runtime_parameters.py\n?? tools/tasks/map_catalog.py\n?? tools/tasks/speech_output.py\n?? tools/tasks/task.css\n?? tools/tasks/task.js\n?? tools/tasks/tests/test_corrupt_state.py\n?? tools/tasks/tests/test_generic_tasks.py\n?? tools/tasks/tests/test_launch_intent.py\n?? tools/tasks/tests/test_maintenance_http.py\n?? tools/tasks/tests/test_map_annotations.py\n?? tools/tasks/tests/test_map_catalog.py\n?? tools/tasks/tests/test_request_receipts.py\n?? tools/validation/foundation.py\n?? tools/validation/static_detection_trace.py\n?? tools/validation/static_sensor_monitor.py\n?? tools/validation/tests/task_ui_state.js\n?? tools/validation/ui_state.py\n?? tools/voice/MODEL_SOURCE.md\n?? tools/voice/SPEAKER.md\n?? tools/voice/output.py\n?? tools/voice/tests/test_speech_output.py\n?? tools/voice/tts.py\n?? tools/voice/tts_config.json\n?? tools/voice_output.sh"
+  },
+  "workspace_fingerprint": {
+    "schema_version": 2,
+    "created_unix_s": 1793536291.6986923,
+    "git_commit": "55cee5121f85f848c5779a3d35192cdc296f84da",
+    "working_tree_dirty": true,
+    "policy": {
+      "policy": {
+        "schema_version": 1,
+        "localization": {
+          "max_tf_age_s": 1.0
+        },
+        "search": {
+          "supported_targets": {
+            "bottle": "瓶子",
+            "apple": "苹果",
+            "cup": "杯子",
+            "book": "书"
+          },
+          "default_target": "bottle",
+          "confirmation_confidence": 0.35,
+          "depth_min_m": 0.4,
+          "depth_max_m": 2.5,
+          "confirmation_frames": 3,
+          "empty_view_min_frames": 15,
+          "empty_view_min_span_s": 2.4,
+          "empty_view_max_gap_s": 0.5,
+          "empty_view_max_age_s": 0.5,
+          "capture_timeout_s": 12,
+          "max_seconds": 600,
+          "max_stations": 22,
+          "candidate_cooldown_s": 15,
+          "return_reserve_s": 170,
+          "use_historical_targets": false
+        },
+        "resources": {
+          "min_disk_free_gib": 2,
+          "memory_warning_available_mib": 700,
+          "temperature_warning_c": 80
+        },
+        "feedback": {
+          "progress_interval_s": 60,
+          "speech_output_enabled": false
+        },
+        "battery": {
+          "thresholds_verified": false,
+          "note": "Report fresh voltage only. No SOC/range estimate or automatic return until battery thresholds are measured."
+        },
+        "ownership": {
+          "automatic_motion_on_boot": false,
+          "automatic_fault_clear": false
+        }
+      },
+      "sha256": "6a5e26ed34ca1ca436182d2d28941961d93dc336512e03733ea79202ec34d356"
+    },
+    "file_sha256": {
+      "config/robot_policy.json": "fcb7fd73efacf47c63fa6eb145ccd2f8482def800e5e7fc19f27ae8b74c890b1",
+      "src/rosdemo_description/urdf/rosdemo.urdf.xacro": "5cb0dcec5ddc9fe37c68276456ea2cdb424761328d819373c0dc5808822add86",
+      "tools/camera/alignment.launch.py": "4a576cb1f8438fab571a00a3d40a8aae49a82118e1b9a20c99cbcf1a2fa8fcc8",
+      "tools/camera/audit_projective_clearance.py": "f5210a0740e62fbd23b1083cec663ce63974f1512d418c49120926abc12d7d80",
+      "tools/camera/candidate_continuity.py": "bca59ccd04b4b89cade61eef220a0d3550cda99c36ede6a4372f7cf52bb9f4a7",
+      "tools/camera/capture_object.py": "3b1c78e76242f87acf12818f1e0428df6bd9103d5a98d51c9560e2540aaa7a44",
+      "tools/camera/capture_object.sh": "647630ee590e149f0f61e88ea048182659e527c1ab99374966fceb66d41eb645",
+      "tools/camera/capture_validation.py": "63dee6b9e8a0345c949b696d20b537b1ac64ea269910355690b23ba266a3a6b7",
+      "tools/camera/check_search_paths.py": "282058c919907e103a82aa3804c8bf0af0b123f79d34f37f34c9635d42a8a9ab",
+      "tools/camera/check_vision.py": "1d4a90b67af25c4b9469c348abfd1262afafec42f803a3669511ab99d3411fb2",
+      "tools/camera/cloud_preview.py": "86cba5ee42fb3c0cb6536d6952d9d307d4809b047cf73f36f9a0593ab1e953ad",
+      "tools/camera/compare_lighting_depth.py": "4ae558ff455621104f25cc27a4398e00541931ef822a8010e58d3adddd15b953",
+      "tools/camera/detect_objects.py": "12eb7334a4856642cb165cd951796fb84ae4d177d08f403a9388889bd680c563",
+      "tools/camera/fastdds_vision_shm.xml": "be42bb97c93526a5712d8744972bbe371ccd4bfee861b18591ec7a7cf4f3d7a1",
+      "tools/camera/fixed_home.py": "14acfeaa737aea3e8767333fa2f87e4b9654c5491637b0f2420f2d15cf4b7579",
+      "tools/camera/frame_buffer.py": "153dc8ea5400db74f7133a83d400d6492bf8adda308fe473041392f5e899ed06",
+      "tools/camera/image_validation.py": "4f5f421d5b81a2710a0ea068f763b4b5e4b3953cf03e362037603a0565e850d7",
+      "tools/camera/nav2_object_search.yaml": "bf349da6681140e44286fbfea1454bdc04ac2919d064125954833a6f9ede4d77",
+      "tools/camera/object_position.py": "90cfc923f07792124f6ccfa6519173895ae0e718592249f7fbcbc8399705d0d5",
+      "tools/camera/observation_decision.py": "958632e99bc914494b95020d4ca6089e1d79275dabdeada67e643454c9215e9a",
+      "tools/camera/observation_diagnostics.py": "58d297bcf9be963e91fafae6a83268ba4d8e87446354b7c6bdc47ea83185b72d",
+      "tools/camera/observe_object_stability.py": "edebbee81d66e49a064d7253266986975b83f92e6bac42bcdbe9af76b1df4037",
+      "tools/camera/prepare_object_search.py": "070109b4e43c8978ddf66b5c624e4776c569472ca018f71cd7bb5d0efa25b06a",
+      "tools/camera/preview.py": "23376b7aa3a35a9416e96eb447ce7fc505afc70ff48e0177759d8a184e379c8d",
+      "tools/camera/preview_cache.py": "290256bc208561208b3dbf757845858c7be1bac6828eb9aa722b506fa68ba6e7",
+      "tools/camera/preview_object_mission.py": "b6bc749c8cbe1ac1a25ae27a6a48fcf8c8951cb42ddd902a659d125d1d1cce82",
+      "tools/camera/record_alignment.py": "7dfa36f401d850dbb338e0c96a65dece75ccb01d34c71b3fe550d67da802de1c",
+      "tools/camera/record_costmap_preview.py": "952c035b9cff084ea3779c215b95524752737d706955fc0d5751ff580ec7e396",
+      "tools/camera/record_filtered_preview.py": "34d7f0c0728c9321b54b9b90bdb0b9cbd4354546519107248b43f89a52eaa4b6",
+      "tools/camera/run_object_search.py": "ed9664a2fd7c91edb9818a1a7568a8d36666c72861a1c30b000dea85e379467c",
+      "tools/camera/search_cleanup.py": "0393ab17ee6bd161c9a9bb1ae9e27e4aea6144a130418358d7af188ae83c28c6",
+      "tools/camera/search_policy.py": "262fa89b23c85b3f24916f22ad1fa55a1b6ef0e7e0e42078d92798dba9beb084",
+      "tools/camera/search_result.py": "9cffc770e7a3abe81bc657a29e95af5882f1d053f812539f6a95be71890ad9c1",
+      "tools/camera/start_alignment.sh": "c94350bfd3c0dc5e58c923d53385e26cef8ec0362f5eac5077dba18e46aef0db",
+      "tools/camera/start_d455_preview.sh": "454ae886a1abfb8fa9a95daf1e8ec33cc5e3cffb8b61b80e8c687642f792e4d6",
+      "tools/camera/start_detection.sh": "1bf624d2a093aa4d3ed27532f23ba66d6f3f27303588751d0ee1166ef2cc2a0a",
+      "tools/camera/start_object_vision.sh": "e8fada4f78f9926d71dd47004cfa383647457cf2710a69f2e78b5f6895c92ccf",
+      "tools/camera/transport.sh": "1c4eece61fe85cc7103d1820d6d8480e3e2a94f29fc44c5b8e08102b879a4cf8",
+      "tools/camera/vision_metrics.py": "c9e08bf6405252b516c076840d07918bc84b1d32b6f68551eb405b2881efda64",
+      "tools/camera/voxel_state_replay.py": "0ed53913f634a95f9f6abd2d960d088ff77e000570a1005c3e8ef1c5cbf8852a",
+      "tools/camera/yolo_trt.py": "3c33017e396c122c5c8ffc1b92a0bca570c207b1a02c5ade1bd4aa86c25eca0a",
+      "tools/framework/announcements.py": "62d8e9a93863432df210dfa2506481e643b40ea8c4478af579e41e58a33c621f",
+      "tools/framework/config_audit.py": "22f77cfd1e7cdc244a303536cc042ec1a705b82d8af9a70721ded3ecdeb23aa5",
+      "tools/framework/config_inventory.py": "17044b30454a745b7c9345aaf26fdafdb8173996569de68f7be4fb4926be1a0c",
+      "tools/framework/contracts.py": "1f64386f7379c005004d96c05272f2f29136207c4f8a068990d3708e708c4346",
+      "tools/framework/errors.py": "734b297aa42c39f04fe89d3a9e6a420fdef7e8cf32077f462c075c165e29df7b",
+      "tools/framework/evidence.py": "149cbe5068032355bd842dcb49caf21adf32042c601957259872d60b2f7d1f60",
+      "tools/framework/executor_status.py": "e999918382db0595899a5538a11a16ab903a9ca846adf6433fabf6631a83d265",
+      "tools/framework/fault_attribution.py": "c1f2c7ac9f100962a04e74dea9e2c2fda6f95908529059220ff5c7a0ff9b6b07",
+      "tools/framework/observation.py": "6d2694f5a77f5f6883f7cf1fa5a05bc577d37c3b7d652f465a020d3ed5799035",
+      "tools/framework/persistence.py": "364e5edb311ab793419a5d8fb9d316d40f43b5988625aa299d01781c07318abf",
+      "tools/framework/places.py": "1b4c2798174d8c560b4e3170b3f2da866139a4c205a1b1b8291489f23ecc44b7",
+      "tools/framework/policy.py": "a419053c0a620d622136a12feba8c78be4177ea6dd8cb8de3ff1a825536cc4e6",
+      "tools/framework/power_status.py": "3bbd610fb19e5e827167c397f87b64cf228964e94d8fe5ba20c575ddde7eef17",
+      "tools/framework/readiness.py": "01636c542e76b299ba54deb3113e6721795b6589904f1829bda685c4a15dee4e",
+      "tools/framework/resource_trend.py": "35405571ec6c0451ecbc53fec1e5b7e122be414219a925937a9110310b56ba1a",
+      "tools/framework/result_contract.py": "9023f00ea1b38103384bd023909eef47d5176b8a476188376b350f97bb47ed45",
+      "tools/framework/runtime_parameters.py": "7c2bd9d2fd7eacefee06033f3b1c50b6a49c2934e05fa9999462f838b22c5b1c",
+      "tools/framework/sensor_health.py": "6f3f2aa361a799457c1430aac30d88cfa15c3516f9d095e78549ce05470f7130",
+      "tools/framework/service_identity.py": "0c073b066565f5ca4c7267ff4e73df214db988ca13989d2b7b9525065988f188",
+      "tools/framework/storage.py": "62a1b560143cdd1d461a394923d9cd4074f28147c4238048ad8c93fdece8e64f",
+      "tools/framework/storage_audit.py": "83068b9340d26ef87181c56981fc64e50f7441822d7e5054f8e6bc2b7655e8b4",
+      "tools/framework/stream_timing.py": "a0c34ae89e1a58e5cbca4fb591c7a325cba8efc0c1144a035bd1895e55436147",
+      "tools/framework/system_status.py": "fffa38352b8c196c893de468c674771e4dc85700dfc8a364f2c05ca7c7247fa0",
+      "tools/framework/task_metrics.py": "dde93c8156c9498a757fa379ad744d90d436bbe8b11795b5ee84381de2be0164",
+      "tools/framework/task_summary.py": "7f68ee75559ba1b58bb02c4ae845019a1bd297ed30cfc6201f117a12cd21b34f",
+      "tools/framework/tf_policy.py": "aee964a456b9e1d35da125310076df05f4c92307f337bcc6e2e46690c245dca0",
+      "tools/framework/wheel_fault_evidence.py": "8abada8a37a356cfc447d8610ee652d9fc98863517255c717210b4dbaf8b8067",
+      "tools/framework/world.py": "77becd5edd7c1576e00ebc260bc4bcee391f819bf3a046ee324a65a7909fdcbe",
+      "tools/object_search.sh": "4d74375f91482a312d035bf23b0bac557d00ba40a0d643a66a48c5d4593486ee",
+      "tools/room_mapping.sh": "5f28be5858d21356f14cdc24df6e0a0461f685befb9b39f51f435119d043de6c",
+      "tools/runtime.sh": "6e92c1481c792ffebbbd296d16f66a467f017451bab366028837cf66379d4c24",
+      "tools/runtime/client.py": "7fd90c36b591a7d768e693a1eb7a6c09e7f0853dd617fa524764d8ca8cce7370",
+      "tools/runtime/manager.py": "3e276ccc59c066b29738165de68341be7260460208230ac87eb6e691e41aa262",
+      "tools/runtime/post_vision_checks.py": "ea7ac596653a3ebc7352dd7a2a59facb2e93d6bf7de5b819d2c0f8f08e1a5c09",
+      "tools/runtime/post_vision_probe.py": "4bc07146cb16e8e299238342c6fc6c0a35d65fc14e1f1d1e0c53625a038689c3",
+      "tools/runtime/report.py": "72a692e160ac3fc67c3daca0f7c548395ab77d4966e5c147928a93f7012e0f83",
+      "tools/runtime/startup_probe.py": "e0b2fb40a039db442f363b2a700d233ef0b8b3d082bd7b087948d0ec650920a1",
+      "tools/tasks/index.html": "d8ae1fbe1e52a34b1ffcdfad3cb6f3bd34c786a0fe7623ed36a5e04f20007118",
+      "tools/tasks/map_catalog.py": "99a0c0e6de82a3725cb431812d6b217f67a5acf6d15fc5286913d74426122565",
+      "tools/tasks/mapping_adapter.py": "925cfc8ceecd12a97914e6db8c32155faa8defc608cc9901808592b45356a169",
+      "tools/tasks/preflight.py": "5093be7c498edf2d67728efd066ece5d31cd350899e759a59cd7601a28422775",
+      "tools/tasks/prepare_environment.py": "7a2eb8f1989eb75e73a41dce0137d2e373a581189aaa19ab3dc1741d4348996e",
+      "tools/tasks/server.py": "7852f2eadb3b1b7780d3520fa794c673405180ba590ef6d0a54a4c6dc23ffd93",
+      "tools/tasks/speech_output.py": "92d20a85b8a31a3c9c80ab2257d164583e89c7817329c1222fe77664c53e5803",
+      "tools/tasks/task.css": "a80d0aa2ce011ac5c49dc8cd4d502465184bdaf58b2b062e2afcd763a833c804",
+      "tools/tasks/task.js": "3cb4c66131d4570484a3890d36537d0a20fc8e31f871dc5845b52dc762719df0",
+      "tools/tasks/task_manager.py": "1f683f503d12c4f5bc3cfacbaf09bcb77bf60466f39ceb1470cbe3a00e7ad357",
+      "tools/tasks/voice_bridge.py": "2e4d9a273e311341e4922e957ba0f42035e44a3195732b59db9ef6d37ffcf36d",
+      "tools/voice/config.json": "b7fea0581e5c0e6610637190e64db39b3c5a3571afb3490fb06803975ae0f399"
+    },
+    "file_read_errors": {},
+    "source_scope": "workspace_files_at_submission; not proof of code loaded by running processes",
+    "selected_environment": {
+      "status": "not_requested",
+      "loaded_in_runtime_verified": false
+    },
+    "firmware_version": "not_queried; use runtime STATUS evidence",
+    "model_manifests": {
+      "dependencies/voice_model.json": "a350dad5ec87a8e148a60cf6663a578f8ba046ca7dc341bad34b6231c3cb27eb",
+      "dependencies/yolo11n_model.json": "d4fb8250cbb73fc7060b0b7ccdeecc4e34a4066fea5b3aacdb4d6bf54ba4a221"
+    },
+    "model_read_errors": {}
+  },
+  "installed_packages": {
+    "ros-humble-navigation2": {
+      "returncode": 0,
+      "output": "1.1.20-1jammy.20260916.170645"
+    },
+    "ros-humble-nav2-bringup": {
+      "returncode": 0,
+      "output": "1.1.20-1jammy.20260916.171610"
+    },
+    "ros-humble-slam-toolbox": {
+      "returncode": 0,
+      "output": "2.6.10-1jammy.20260916.165114"
+    },
+    "ros-humble-realsense2-camera": {
+      "returncode": 0,
+      "output": "4.58.4-1jammy.20260916.045339"
+    },
+    "python3-pytest": {
+      "returncode": 0,
+      "output": "6.2.5-1ubuntu2"
+    }
+  },
+  "voice_configuration": {
+    "tools/voice/config.json": {
+      "exists": true,
+      "metadata": {
+        "device": "hw:CARD=Array,DEV=0",
+        "sample_rate": 16000,
+        "channels": 2,
+        "channel": 1,
+        "duration_s": 6,
+        "num_threads": 2,
+        "model_dir": "models/voice/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+        "model_name": "sensevoice-small-int8-2024-07-17",
+        "vad_model": "models/voice/silero_vad.onnx",
+        "end_silence_s": 0.8,
+        "early_endpoint": false
+      }
+    },
+    "tools/voice/tts_config.json": {
+      "exists": true,
+      "metadata": {
+        "model_dir": "models/tts/vits-piper-zh_CN-xiao_ya-medium-int8",
+        "device": "",
+        "num_threads": 1,
+        "speed": 1.0,
+        "echo_cooldown_s": 1.0
+      }
+    },
+    "dependencies/voice_model.json": {
+      "exists": true,
+      "metadata": {
+        "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+        "docs": "https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html",
+        "model": "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+        "archive_sha256": "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+        "local_fingerprints": {
+          "LICENSE": {
+            "bytes": 71,
+            "sha256": "221c6df10b0931a5629adad671ea48fb7747e034c414b6d2bfa275bc3dd4ea17"
+          },
+          "model.int8.onnx": {
+            "bytes": 239233841,
+            "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"
+          },
+          "tokens.txt": {
+            "bytes": 315894,
+            "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"
+          },
+          "README.md": {
+            "bytes": 104,
+            "sha256": "763991a00edaea534ab36bf1b7cf89e61e911666dcfabbba71f91f9f7c593a63"
+          },
+          "export-onnx.py": {
+            "bytes": 5905,
+            "sha256": "c97f6a33f9d7135efd4d55b3e24e288c47d925f3b4f04b8b3418c2821c0a89ce"
+          },
+          "test_wavs/ko.wav": {
+            "bytes": 147500,
+            "sha256": "0dc797a5c81ed30fc339d91f3da718ab02854e17ffa37cb93c4c039ac5c6bb9c"
+          },
+          "test_wavs/ja.wav": {
+            "bytes": 230444,
+            "sha256": "460bd8dccb0d2a5f4e29c628f837be4082d13defc64c3fc21dd1b6bb0e119095"
+          },
+          "test_wavs/en.wav": {
+            "bytes": 228908,
+            "sha256": "eb1eb008904465b74c304aad8342e8c7d3c6e61ffe9f66adcaca9cf0f76a93f4"
+          },
+          "test_wavs/zh.wav": {
+            "bytes": 178988,
+            "sha256": "b77f1794fe374a0ba1ee1dc458bfaf9349496cbbfc32780c50ba3c5a7ad8e373"
+          },
+          "test_wavs/yue.wav": {
+            "bytes": 164780,
+            "sha256": "0960b2db54ae202071d250e6462fbf74a3c863f0e3e7f01273e4939c996875a0"
+          }
+        },
+        "note": "Local HTTPS download fingerprints, not publisher-signed verification.",
+        "speech_endpoint": {
+          "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+          "docs": "https://k2-fsa.github.io/sherpa/onnx/vad/silero-vad.html",
+          "bytes": 643854,
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
+        }
+      }
+    },
+    "tools/voice/MODEL_SOURCE.md": {
+      "exists": true
+    }
+  },
+  "firmware_version": "unknown_not_queried",
+  "runtime_loaded_versions": "not_queried",
+  "running_device_processes": "not_asserted_by_manifest",
+  "motion_submitted": false
+}

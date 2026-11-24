@@ -8,9 +8,7 @@ if pgrep -f '^/opt/ros/humble/lib/realsense2_camera/realsense2_camera_node' >/de
 fi
 source /opt/ros/humble/setup.bash
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-95}" ROS_LOCALHOST_ONLY="${ROS_LOCALHOST_ONLY:-1}" RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-unset FASTDDS_DEFAULT_PROFILES_FILE
-export FASTRTPS_DEFAULT_PROFILES_FILE="$camera_dir/../../src/rosdemo_navigation/config/fastdds_udp.xml"
-export RMW_FASTRTPS_PUBLICATION_MODE=ASYNCHRONOUS RMW_FASTRTPS_USE_QOS_FROM_XML=0
+source "$camera_dir/transport.sh"
 camera_pid=''; preview_pid=''
 cleanup() {
  trap '' INT TERM

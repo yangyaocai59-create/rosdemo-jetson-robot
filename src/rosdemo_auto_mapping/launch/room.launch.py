@@ -15,7 +15,9 @@ import yaml
 
 def setup(context):
     folder=Path(LaunchConfiguration('session_directory').perform(context));real=LaunchConfiguration('enable_motion').perform(context)
-    cfg=yaml.safe_load((folder/'room.yaml').read_text());from rosdemo_auto_mapping.core import validate_config,envelope
+    from rosdemo_auto_mapping.session_plan import load_session_plan
+    _,files=load_session_plan(folder,allow_legacy=True)
+    cfg=yaml.safe_load(files['room.yaml']);from rosdemo_auto_mapping.core import validate_config,envelope
     validate_config(cfg)
     node=Node(package='rosdemo_auto_mapping',executable='room_mapper',name='room_mapper',output='screen',parameters=[{'session_directory':str(folder)}])
     base=Path(get_package_share_directory('rosdemo_exploration'))/'launch/bringup.launch.py'

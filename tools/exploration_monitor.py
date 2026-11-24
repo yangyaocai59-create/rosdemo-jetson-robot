@@ -23,12 +23,14 @@ from visualization_msgs.msg import MarkerArray
 
 
 class Monitor(Node):
-    def __init__(self, path):
+    def __init__(self, path, max_history=None):
         super().__init__('exploration_trial_monitor')
         self.file = path.open('w')
         self.begin = time.monotonic()
         self.state = {}
         self.rows = defaultdict(list)
+        self.max_history = max_history
+        self.total_samples = Counter()
         self.latest_diagnostics = {}
         self.latest_map = None
         self.subs = []
@@ -59,6 +61,9 @@ class Monitor(Node):
         row = {'topic': topic, 'elapsed_s': time.monotonic()-self.begin,
                'receive_wall_s': time.time(), **values}
         self.rows[topic].append(row)
+        self.total_samples[topic] += 1
+        if self.max_history and len(self.rows[topic])>self.max_history:
+            del self.rows[topic][0:len(self.rows[topic])-self.max_history]
         self.file.write(json.dumps(row)+'\n')
 
     def odom(self, topic, msg):
@@ -129,7 +134,7 @@ class Monitor(Node):
         for topic, rows in self.rows.items():
             if not rows:
                 continue
-            d = {'samples':len(rows)}
+            d = {'samples':len(rows),'total_samples':self.total_samples[topic],'window_limited':bool(self.max_history and self.total_samples[topic]>len(rows))}
             if len(rows)>1:
                 d['receive_hz']=(len(rows)-1)/(rows[-1]['elapsed_s']-rows[0]['elapsed_s'])
                 d['receive_max_gap_s']=max(b['elapsed_s']-a['elapsed_s'] for a,b in zip(rows,rows[1:]))

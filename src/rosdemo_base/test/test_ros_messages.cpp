@@ -302,6 +302,25 @@ TEST(RosMessages, DiagnosticsAllowActiveButRetainFaultAndIdleRequestErrors)
     diagnostic_msgs::msg::DiagnosticStatus::ERROR);
 }
 
+TEST(RosMessages, IdleNonzeroRequestRemainsErrorAndNamesTheReason)
+{
+  rosdemo_base::DiagnosticSnapshot snapshot;
+  snapshot.status.emplace();
+  snapshot.status->runtime_state = 1U;
+  snapshot.status->requested_angular_z_mrad_s = 60;
+  builtin_interfaces::msg::Time stamp;
+  auto array = rosdemo_base::makeDiagnosticArray(snapshot, stamp);
+  const auto & diagnostic = findStatus(array, "rosdemo_base/chassis");
+  EXPECT_EQ(diagnostic.level, diagnostic_msgs::msg::DiagnosticStatus::ERROR);
+  EXPECT_EQ(diagnostic.message, "non-ACTIVE state with nonzero requested velocity");
+  snapshot.status->runtime_state = 3U;
+  snapshot.status->runtime_fault = 5U;
+  array = rosdemo_base::makeDiagnosticArray(snapshot, stamp);
+  const auto & fault = findStatus(array, "rosdemo_base/chassis");
+  EXPECT_EQ(fault.level, diagnostic_msgs::msg::DiagnosticStatus::ERROR);
+  EXPECT_EQ(fault.message, "fault, E-stop, or inconsistent motion state");
+}
+
 TEST(RosMessages, DiagnosticsExposeActiveImuCalibration)
 {
   rosdemo_base::DiagnosticSnapshot snapshot;

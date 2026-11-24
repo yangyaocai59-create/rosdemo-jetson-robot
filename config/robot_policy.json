@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "localization": {"max_tf_age_s": 1.0},
+  "search": {
+    "supported_targets": {"bottle": "瓶子", "apple": "苹果", "cup": "杯子", "book": "书"},
+    "default_target": "bottle",
+    "confirmation_confidence": 0.35,
+    "depth_min_m": 0.4,
+    "depth_max_m": 2.5,
+    "confirmation_frames": 3,
+    "recognition": {
+      "mode": "two_frame_class",
+      "required_frames": 2,
+      "confirmation_window_s": 1.0,
+      "max_frame_age_s": 1.0,
+      "require_consecutive": false,
+      "require_single_instance": false,
+      "require_depth": false,
+      "require_centering": false
+    },
+    "capture": {
+      "mode": "visual_evidence",
+      "require_target_map_position": false,
+      "use_confirmation_frames": true,
+      "station_observe_s": 2.0
+    },
+    "empty_view_min_frames": 15,
+    "empty_view_min_span_s": 2.4,
+    "empty_view_max_gap_s": 0.5,
+    "empty_view_max_age_s": 0.5,
+    "capture_timeout_s": 12,
+    "max_seconds": 600,
+    "max_stations": 22,
+    "candidate_cooldown_s": 15,
+    "return_reserve_s": 170,
+    "use_historical_targets": false
+  },
+  "resources": {"min_disk_free_gib": 2, "memory_warning_available_mib": 700, "temperature_warning_c": 80},
+  "feedback": {"progress_interval_s": 60, "speech_output_enabled": false},
+  "battery": {"thresholds_verified": false, "note": "Report fresh voltage only. No SOC/range estimate or automatic return until battery thresholds are measured."},
+  "ownership": {"automatic_motion_on_boot": false, "automatic_fault_clear": false}
+}

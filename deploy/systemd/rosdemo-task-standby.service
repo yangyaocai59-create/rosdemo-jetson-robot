@@ -1,0 +1,17 @@
+# Optional template only: repository presence does not install or enable it.
+[Unit]
+Description=rosDemo task web standby (no automatic motion)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bash %h/rosdemo_jetson_ws/tools/runtime.sh serve --redact-startup-token
+Restart=no
+# Main process requests orderly cancellation; never blindly kill its process group.
+# A surviving child still requires on-site stop verification and manual recovery.
+KillMode=process
+SendSIGKILL=no
+TimeoutStopSec=45
+
+[Install]
+WantedBy=default.target

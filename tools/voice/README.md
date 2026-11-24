@@ -1,5 +1,7 @@
 # XVF3800 中文语音入口
 
+> 当前本地优化版操作入口：`docs/architecture/FRAMEWORK_CURRENT.md`；未提交Git，新增能力仍待实车验收。语音当前为固定6秒，历史自动句末结束说明不适用。
+
 ## 当前方案
 
 - USB Audio内核驱动，设备 `hw:CARD=Array,DEV=0`，16kHz S16_LE双通道。
@@ -15,7 +17,7 @@
 ```bash
 bash ~/rosdemo_jetson_ws/tools/voice.sh listen
 ```
-每次最多录音6秒；检测到说话后连续停顿约0.8秒即提前结束。一次说一个任务。例如“帮我找一下瓶子”或“给这个房间建个地图”。
+当前固定录音6秒。一次说一个任务。例如“帮我找一下瓶子”或“给这个房间建个地图”。句末提前结束是禁用的实验选项。
 命令只输出文本和任务提案，不启动任何机器人任务。无需背完整口令，“找瓶子”已包含拍照及返航。
 识别后必须确认，乱码、否定句、引用句、互相冲突的多个任务不执行。不再用旧模型错字别名猜测。
 输入音频仅在内存中处理，不保存、不上传。输出input_signal的电平和削波比例供诊断，不冒充识别置信度。
@@ -29,7 +31,7 @@ bash ~/rosdemo_jetson_ws/tools/voice.sh listen
 `GET /api/v1/voice/info`读取当前模型及通道；`POST /api/v1/voice/listen {}`仅返回提案，motion_submitted=false。
 语音支持map_room/find_bottle/cancel/status/unknown，requires_confirmation=true。不直接调用任务管理器。
 没有持续唤醒或自由聊天模型，不执行任意shell命令，不独立实现导航。
-播报通过任务events接口按sequence去重，当前是文字。扬声器尚未接入，不假定独立USB扬声器的回声参考可用。
+播报消费任务events，默认关闭；本地中文TTS及扬声器接入流程见 `tools/voice/SPEAKER.md`。扬声器尚未实测，不假定独立USB扬声器的回声参考可用。
 默认每次加载模型，识别完释放内存；文件推理通过不能等同真实远场/电机噪声环境验收。
 
 已有PCM16 WAV离线识别（8–48kHz、最长30秒）：

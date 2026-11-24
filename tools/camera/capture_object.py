@@ -9,23 +9,42 @@ from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
 from tf2_ros import Buffer,TransformListener,TransformException
 from object_position import camera_point,transform_point
-from search_policy import valid_bottle
+from search_policy import valid_object,BOTTLE_CONFIRMATION_CONFIDENCE
+from framework.policy import target_name
+from image_validation import image_error
+from search_policy import latest_frame,detection_frame_valid
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--target',choices=['any']+json.loads(Path(__file__).with_name('class_names.json').read_text()),default='any');p.add_argument('--timeout',type=float,default=20);p.add_argument('--output-root',type=Path,default=Path.home()/'rosdemo_photos');p.add_argument('--allow-missing-depth',action='store_true',help='Save detection when distance is unavailable; never infer a distance');p.add_argument('--require-map-position',action='store_true',help='Select only fresh RGB-D samples whose exact-time map TF is already available');p.add_argument('--require-search-bottle',action='store_true',help='Use the same bottle confirmation policy as autonomous search');args=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--target',choices=['any']+json.loads(Path(__file__).with_name('class_names.json').read_text()),default='any');p.add_argument('--timeout',type=float,default=20);p.add_argument('--output-root',type=Path,default=Path.home()/'rosdemo_photos');p.add_argument('--allow-missing-depth',action='store_true',help='Save detection when distance is unavailable; never infer a distance');p.add_argument('--require-map-position',action='store_true',help='Select only fresh RGB-D samples whose exact-time map TF is already available');p.add_argument('--require-search-target',action='store_true');p.add_argument('--require-search-bottle',action='store_true',help='Use the same bottle confirmation policy as autonomous search');args=p.parse_args()
  if args.require_search_bottle and (args.target!='bottle' or args.allow_missing_depth or not args.require_map_position):p.error('Search capture requires bottle, map position and valid depth')
+ strict_search=args.require_search_target or args.require_search_bottle
+ if strict_search:
+  target_name(args.target)
+  if args.allow_missing_depth or not args.require_map_position:p.error('Search capture requires valid depth and map position')
  if not 0<args.timeout<=120:p.error('timeout must be 0–120 seconds')
  rclpy.init();node=rclpy.create_node('object_photo_capture_readonly');cache=collections.OrderedDict();info={};chosen=None
+ latest_detection=[None]
+ detection_after_ns=[node.get_clock().now().nanoseconds]
  tf_buffer=Buffer();tf_listener=TransformListener(tf_buffer,node)
  def put(stamp,key,msg):
   cache.setdefault(stamp,{})[key]=msg
-  while len(cache)>90:cache.popitem(last=False)
- def on_image(m,k):put(m.header.stamp.sec*10**9+m.header.stamp.nanosec,k,m)
+  while len(cache)>30:cache.popitem(last=False)
+ def on_image(m,k):
+  if image_error(m,'rgb8' if k=='color' else '16UC1',node.get_clock().now().nanoseconds) is None:
+   put(m.header.stamp.sec*10**9+m.header.stamp.nanosec,k,m)
  def on_detection(m):
   try:
    d=json.loads(m.data)
-   if d.get('status')=='ok':put(int(d['stamp_ns']),'detection',d)
-  except (ValueError,KeyError,TypeError):pass
+   now_ns=node.get_clock().now().nanoseconds
+   if not detection_frame_valid(d):
+    latest_detection[0]=None;detection_after_ns[0]=now_ns;return
+   stamp=d.get('stamp_ns')
+   if not isinstance(stamp,int) or stamp<detection_after_ns[0] or not 0<stamp<=now_ns or now_ns-stamp>1_000_000_000:return
+   previous=latest_detection[0]
+   latest_detection[0]=latest_frame([previous,d] if previous else [d],now_ns)
+   put(stamp,'detection',d)
+  except (ValueError,KeyError,TypeError):
+   latest_detection[0]=None;detection_after_ns[0]=node.get_clock().now().nanoseconds
  subs=[node.create_subscription(Image,'/camera/d455/'+t,lambda m,k=k:on_image(m,k),qos_profile_sensor_data) for k,t in [('color','color/image_raw'),('depth','aligned_depth_to_color/image_raw')]]
  subs.append(node.create_subscription(String,'/perception/objects',on_detection,10))
  subs.append(node.create_subscription(CameraInfo,'/camera/d455/color/camera_info',lambda m:info.update(color=m),qos_profile_sensor_data))
@@ -44,6 +63,7 @@ def main():
   while time.monotonic()<deadline and chosen is None:
    rclpy.spin_once(node,timeout_sec=.05)
    for stamp,v in reversed(list(cache.items())):
+    if latest_detection[0] is None or stamp!=latest_detection[0].get('stamp_ns'):continue
     if not all(k in v for k in ['color','depth','detection']) or 'color' not in info:continue
     if stamp<capture_after_ns:continue
     age=(node.get_clock().now().nanoseconds-stamp)/1e9
@@ -51,16 +71,16 @@ def main():
     rgb,depth,d=v['color'],v['depth'],v['detection'];ci=info['color']
     if rgb.encoding!='rgb8' or depth.encoding!='16UC1':continue
     if not(rgb.width==depth.width==ci.width and rgb.height==depth.height==ci.height):continue
-    if not(rgb.header.frame_id==depth.header.frame_id==ci.header.frame_id==d['frame_id']):continue
+    if not(rgb.header.frame_id==depth.header.frame_id==ci.header.frame_id==d.get('frame_id')):continue
     if args.require_map_position:
      timestamp=Time(nanoseconds=stamp)
      if not (tf_buffer.can_transform('map',rgb.header.frame_id,timestamp) and
              tf_buffer.can_transform('map','base_link',timestamp)):continue
-    if args.require_search_bottle:
-     candidate=valid_bottle(d,node.get_clock().now().nanoseconds)
+    if strict_search:
+     candidate=valid_object(d,node.get_clock().now().nanoseconds,args.target)
      targets=[candidate] if candidate is not None else []
     else:
-     targets=[o for o in d['objects'] if (args.target=='any' or o.get('label')==args.target) and o.get('confidence',0)>=.35 and (args.allow_missing_depth or (isinstance(o.get('depth_z_m'),(int,float)) and math.isfinite(o['depth_z_m']) and o['depth_z_m']>0))]
+     targets=[o for o in d['objects'] if (args.target=='any' or o.get('label')==args.target) and o.get('confidence',0)>=BOTTLE_CONFIRMATION_CONFIDENCE and (args.allow_missing_depth or (isinstance(o.get('depth_z_m'),(int,float)) and math.isfinite(o['depth_z_m']) and o['depth_z_m']>0))]
     if targets:chosen=(stamp,v,ci,max(targets,key=lambda o:o['confidence']),age);break
   if chosen is None:
    print(json.dumps({'reason':'no_qualified_frame','saved':None}))

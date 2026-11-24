@@ -3,6 +3,13 @@
 set -eo pipefail
 camera_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/camera" && pwd)"
 command="${1:-help}"
+if [[ "$command" == search && -z "${ROSDEMO_TASK_ID:-}" && "${ROSDEMO_LEGACY_MAINTENANCE:-0}" != 1 ]]; then
+  shift
+  exec /usr/bin/python3 "$camera_dir/../runtime/legacy_cli.py" search "$@"
+fi
+if [[ "$command" == search && -z "${ROSDEMO_TASK_ID:-}" ]]; then
+  echo '维护入口：可能绕过统一任务占用；请确认其他任务和遥控已退出。' >&2
+fi
 case "$command" in
   help|-h|--help)
     echo 'Usage: bash ~/rosdemo_jetson_ws/tools/object_search.sh {vision|stack|search|stop|result|prepare-map}'
@@ -18,6 +25,13 @@ source /opt/ros/humble/setup.bash
 source "$camera_dir/../../install/setup.bash"
 unset FASTDDS_DEFAULT_PROFILES_FILE FASTRTPS_DEFAULT_PROFILES_FILE
 export ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=0 RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+search_seconds="$(/usr/bin/python3 - "$camera_dir/.." <<'PYPOLICY'
+import sys
+sys.path.insert(0,sys.argv[1])
+from framework.policy import POLICY
+print(POLICY['search']['max_seconds'])
+PYPOLICY
+)"
 # A prepared map is selected explicitly; verify files again before stack/search.
 search_bundle=""
 if [[ "$command" == stack || "$command" == search ]] && [[ -f "$HOME/rosdemo_tasks/search_environments/active.txt" ]]; then
@@ -43,7 +57,7 @@ case "$command" in
     fi
     test -f "$localization_dir/localization.yaml" || { echo '没有可用定位配置'; exit 1; }
     exec ros2 launch rosdemo_exploration bringup.launch.py enable_motion:=true external_navigation:=true \
-      patrol_bounds:="$bounds" max_run_s:=600.0 slam_mode:=localization \
+      patrol_bounds:="$bounds" max_run_s:="$search_seconds" slam_mode:=localization \
       slam_params_file:="$localization_dir/localization.yaml" nav_params_file:="$camera_dir/nav2_object_search.yaml" ;;
   search)
     checkpoint="$HOME/rosdemo_checkpoints/latest_room_mapping.json"
@@ -59,7 +73,7 @@ case "$command" in
     if [[ -n "${ROSDEMO_RECOVERY_RESULT:-}" ]]; then
       recovery_args=(--operation "$ROSDEMO_SEARCH_OPERATION" --recovery-result "$ROSDEMO_RECOVERY_RESULT")
     fi
-    exec /usr/bin/python3 "$camera_dir/run_object_search.py" "$output" --checkpoint "$checkpoint" --home-config "$home_config" --allow-motion --max-seconds 600 "${recovery_args[@]}" ;;
+    exec /usr/bin/python3 "$camera_dir/run_object_search.py" "$output" --checkpoint "$checkpoint" --home-config "$home_config" --allow-motion --max-seconds "$search_seconds" --target "${ROSDEMO_SEARCH_TARGET:-bottle}" "${recovery_args[@]}" ;;
   stop)
     # No restart, no clearing faults, no kill-all; the existing supervisor owns stopping.
     timeout 12s ros2 service call /exploration/set_enabled std_srvs/srv/SetBool '{data: false}'

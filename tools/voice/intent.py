@@ -1,5 +1,9 @@
 """Bounded natural-language proposals. Never submits or guesses a robot task."""
-import re, unicodedata
+import re, unicodedata,sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from framework.policy import POLICY
+from framework.contracts import proposal
 MESSAGES = {
     'map_room': '新建当前房间地图，保存后返回本轮起点',
     'find_bottle': '找瓶子并拍照，然后返回本轮出发点',
@@ -29,4 +33,9 @@ def propose(text):
     for action, phrases in PHRASES.items():
         if normalized in phrases or (action in PATTERNS and re.fullmatch(PATTERNS[action], normalized)):
             return {'action': action, 'message': MESSAGES[action], 'requires_confirmation': True}
+    for target,label in POLICY['search']['supported_targets'].items():
+        if target=='bottle':continue
+        pattern=PATTERNS['find_bottle'].replace('瓶子',re.escape(label))
+        if re.fullmatch(pattern,normalized):
+            return {'action':'find_object','target':target,'message':'找'+label+'并拍照，然后返回本轮出发点','requires_confirmation':True,'plan':proposal('find_object',target)}
     return unknown

@@ -17,6 +17,19 @@ def start_navigation(context):
     if value not in ('true', 'false'):
         raise ValueError('enable_motion must be true or false')
     motion = value == 'true'
+    backend=LaunchConfiguration('control_backend',default='legacy').perform(context)
+    if backend not in ('legacy','lease_v1','lease_source_v1'):raise ValueError('unsupported control backend')
+    route=None
+    source_route=None
+    if backend=='lease_source_v1':
+        from rosdemo_motion_guard.routing import navigation_source_route
+        source_route=navigation_source_route(enable_motion=motion)
+    if backend=='lease_v1':
+        from rosdemo_motion_guard.routing import lease_route
+        route=lease_route(enable_motion=motion,
+            socket_path=LaunchConfiguration('authority_socket').perform(context),
+            authority_generation=LaunchConfiguration('authority_generation').perform(context),
+            boot_id=LaunchConfiguration('authority_boot_id').perform(context))
     share = Path(get_package_share_directory('rosdemo_navigation'))
     profile = Path(LaunchConfiguration('dds_profile').perform(context)).expanduser()
     if not profile.is_file():
@@ -25,7 +38,8 @@ def start_navigation(context):
     if not Path(params).is_file():
         raise ValueError(f'Missing Nav2 parameters: {params}')
     collision_output = '/navigation/cmd_vel_collision'
-    output = '/cmd_vel' if motion else '/navigation/cmd_vel_preview'
+    output = (source_route['scan_output'] if source_route else route['scan_output'] if route
+              else '/cmd_vel' if motion else '/navigation/cmd_vel_preview')
     specs = [
         ('nav2_controller', 'controller_server', 'controller_server',
          [('cmd_vel', '/navigation/cmd_vel_raw')], []),
@@ -65,6 +79,17 @@ def start_navigation(context):
             'scan_topic': '/scan',
             'scan_timeout_s': 0.35,
         }]))
+    if route:
+        final_output=Node(package='rosdemo_motion_guard',executable=route['executable'],
+            name=route['node_name'],output='screen',parameters=[{
+                'output_topic':route['final_output'],'socket_path':route['socket_path'],
+                'authority_generation':route['authority_generation'],'boot_id':route['boot_id']}],
+            respawn=False)
+        def final_output_exited(event,launch_context):
+            if launch_context.is_shutdown:return []
+            return [EmitEvent(event=Shutdown(reason='Final authority output exited; no automatic replacement'))]
+        actions.extend([RegisterEventHandler(OnProcessExit(target_action=final_output,on_exit=final_output_exited)),
+                        final_output])
     # Configure/activate the command output before the producer. No automatic
     # lifecycle respawn or motion recovery after a process failure.
     components.append(ComposableNode(
@@ -130,5 +155,10 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'enable_motion', default_value='false',
             description='false: isolated command preview; true: output to real /cmd_vel'),
+        DeclareLaunchArgument('control_backend',default_value='legacy',
+            description='lease_source_v1: Nav2 source only, requires enable_motion=false; lease_v1: combined candidate output; legacy: existing deployment'),
+        DeclareLaunchArgument('authority_socket',default_value=''),
+        DeclareLaunchArgument('authority_generation',default_value=''),
+        DeclareLaunchArgument('authority_boot_id',default_value=''),
         OpaqueFunction(function=start_navigation),
     ])

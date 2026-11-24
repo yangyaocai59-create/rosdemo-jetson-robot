@@ -24,8 +24,13 @@ def start_localization(context):
     params = str(Path(LaunchConfiguration('params_file').perform(context)).expanduser())
     if not Path(params).is_file():
         raise RuntimeError(f'Missing localization parameters: {params}')
+    private_prefix = LaunchConfiguration('localization_private_prefix').perform(context)
+    remappings = []
+    if private_prefix:
+        from rosdemo_localization_context.endpoints import native_remappings
+        remappings = native_remappings(private_prefix)
     return [Node(package='slam_toolbox', executable='localization_slam_toolbox_node',
-                 name='slam_toolbox', output='screen', parameters=[params, {
+                 name='slam_toolbox', output='screen', remappings=remappings, parameters=[params, {
                      'use_sim_time': False, 'mode': 'localization',
                      'map_file_name': str(prefix), 'map_start_pose': pose}])]
 
@@ -38,5 +43,7 @@ def generate_launch_description():
         DeclareLaunchArgument('initial_x', description='Known initial map x, metres'),
         DeclareLaunchArgument('initial_y', description='Known initial map y, metres'),
         DeclareLaunchArgument('initial_yaw', description='Known initial map yaw, radians'),
+        DeclareLaunchArgument('localization_private_prefix', default_value='',
+            description='Opt-in private native endpoints; requires runtime controlled ingress. Empty keeps legacy mode.'),
         OpaqueFunction(function=start_localization),
     ])

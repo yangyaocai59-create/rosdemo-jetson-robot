@@ -1,5 +1,7 @@
 # rosDemo Jetson Robot
 
+> 当前项目进度与验证边界见 [`docs/progress/PROJECT_STATUS_20261124.md`](docs/progress/PROJECT_STATUS_20261124.md)。开发快照发布在 `delivery/current-project-2026-11-24` 分支；它基于 `snapshot-2026-10-29`，不是正式冻结发布。语音当前为固定6秒，历史自动句末结束说明不适用。
+
 Jetson 上的 ROS 2 移动机器人项目：底盘通信、轮速/IMU融合、激光建图定位、导航与自动探索、D455目标识别拍照、XVF3800语音和任务网页。
 
 ## 当前基线
@@ -35,9 +37,10 @@ source install/setup.bash
 
 - 自动建图：`tools/room_mapping.sh`，详细说明见 `src/rosdemo_auto_mapping/README.md`。
 - 视觉及搜索：`tools/camera/SEARCH_QUICKSTART.md`。
-- 任务网页：`tools/tasks/README.md`，Jetson执行 `bash tools/task_web.sh`。
+- 当前统一入口：`docs/architecture/FRAMEWORK_CURRENT.md`，Jetson执行 `bash tools/runtime.sh serve`；历史脚本入口仍保留兼容。
 - 语音：`tools/voice/README.md`，当前固定6秒录音；历史文档中的自动句末结束描述不代表当前配置。
-- 最新软件变更验证：`docs/acceptance/TASK_RECOVERY_20261029.md`。
+- 当前开发进度：`docs/progress/FRAMEWORK_OPTIMIZATION_PROGRESS.md`；验证计划：`docs/progress/NEXT_VALIDATION_CHECKLIST.md`。
+- 当前项目快照、已验证范围与未完成项：`docs/progress/PROJECT_STATUS_20261124.md`。
 
 打开网页不会启动运动。地图和激光定位需核对后才运行真实任务；运动取消、故障门控和现场急停始终保留。
 

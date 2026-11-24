@@ -3,6 +3,8 @@
 当前固定入口：`~/rosdemo_jetson_ws/tools/room_mapping.sh`。
 Jetson负责底盘、雷达、定位、建图与探索；PC只运行RViz。以下命令区分执行端。
 
+**P2 候选版变更：**常用的 `run ... --real` 现在先提交给已启动的任务网页管理器，命令返回后任务在后台继续；关闭命令终端或按 Ctrl+C 不会取消任务。请在网页查看进度和取消，或用 `bash ~/rosdemo_jetson_ws/tools/runtime.sh task cancel --task-id 任务ID` 请求取消，并继续确认停车。下文独立 `launch/start/pause/finish/return-home` 属于旧维护入口，不与网页任务混用。新入口尚未进行实车回归。
+
 ## 1. PC：打开可视化
 
 仅在PC桌面本地终端执行，不在Jetson/SSH中执行；关闭旧RViz，只开一份。
@@ -81,8 +83,7 @@ bash ~/rosdemo_jetson_ws/tools/room_mapping.sh run --forward 6 --left 1 --right 
 提前返航或finish可能得到PARTIAL，这是部分成果，不应改写为建图完成。
 FAULT时先看原因与日志，不自动清故障或重新校准。
 
-正常结束流程：完成/返航 → 确认停车和保存 → 在**原Jetson启动终端按Ctrl+C** → 等节点及录制退出 → 再关机。
-Ctrl+C是关闭程序，不代替尚未执行的地图保存；不要在保存时直接断电。
+正常结束流程：在网页确认完成/返航、停车和保存 → 使用管理器切换到待机并确认组件退出 → 再关机。不要在保存时直接断电。
 
 ## 5. 保存结果及通过条件
 

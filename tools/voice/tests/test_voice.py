@@ -10,6 +10,9 @@ class Intent(unittest.TestCase):
  def test_natural_phrases(self):
   for text,action in [('帮我找一下瓶子','find_bottle'),('请帮我找那个瓶子然后拍张照片','find_bottle'),('去找一个瓶子拍照后回来','find_bottle'),('给这个房间建个地图','map_room'),('请开始建图吧','map_room'),('停下来','cancel')]:
    r=propose(text);self.assertEqual(r['action'],action,text);self.assertTrue(r['requires_confirmation'])
+ def test_generic_targets(self):
+  for text,target in [('去找苹果','apple'),('帮我找一下杯子','cup'),('找书并拍照','book')]:
+   r=propose(text);self.assertEqual(r['action'],'find_object');self.assertEqual(r['target'],target);self.assertTrue(r['requires_confirmation'])
  def test_no_more_garbled_aliases(self):
   for text in ['开始见图','早瓶子并拍照','小平子品牌讲','照子并拍照','找瓶子并拍张','找瓶子取消任务查询状态','不要帮我找一下瓶子','他说给这个房间建个地图','帮我找瓶子然后别回来']:
    self.assertEqual(propose(text)['action'],'unknown',text)
@@ -17,7 +20,7 @@ class Intent(unittest.TestCase):
   for text,action in [('找瓶子并拍照','find_bottle'),('帮我找瓶子并拍照。','find_bottle'),('取消任务','cancel'),('现在进行到哪了？','status')]:
    r=propose(text);self.assertEqual(r['action'],action);self.assertTrue(r['requires_confirmation'])
  def test_negative_and_compound_not_commands(self):
-  for text in ['不要找瓶子','别停车','找瓶子然后取消任务','他刚才说找瓶子','瓶子','确认','去找苹果','sudo reboot','']:
+  for text in ['不要找瓶子','别停车','找瓶子然后取消任务','他刚才说找瓶子','瓶子','确认','去找汽车','sudo reboot','']:
    self.assertEqual(propose(text)['action'],'unknown')
  def test_bad_input(self):
   for text in (None,{},'找瓶子'*100):self.assertEqual(propose(text)['action'],'unknown')

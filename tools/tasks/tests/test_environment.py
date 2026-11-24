@@ -29,5 +29,18 @@ class Environment(unittest.TestCase):
  def test_cancel_cannot_target_other_mapper(self):
   self.assertFalse(owns_state([{'session_directory':'/other'}],Path('/own')))
   self.assertTrue(owns_state([{'session_directory':'/own'}],Path('/own')))
+ def test_map_bounds_are_not_measured_home_frame(self):
+  with tempfile.TemporaryDirectory() as d:
+   s=self.fixture(Path(d));s.update(mode='rectangle',rectangle=[0,6,-9,1],start_pose=[-.001,-.003,-.065],config={'rectangle_anchor':'start_corner'})
+   pose=[-.055,-.063,-.031]
+   env,config,home=prepare(s,pose)
+   self.assertEqual(env['start_pose'],[0,0,0]);self.assertEqual(env['rectangle'],[0,6,-9,1])
+   self.assertEqual(home['pose'],s['start_pose']);self.assertEqual(config['slam_toolbox']['ros__parameters']['map_start_pose'],pose)
+ def test_returned_pose_inside_inherited_boundary_allowance(self):
+  with tempfile.TemporaryDirectory() as d:
+   s=self.fixture(Path(d));s.update(mode='rectangle',rectangle=[0,6,-9,1],config=dict(rectangle_anchor='start_corner',boundary_overrun_m=1.,robot_radius_m=.225,boundary_margin_m=.1,planning_boundary_buffer_m=.5,safety_extent_m=50.))
+   env,_,_=prepare(s,[-.062,-.061,0.])
+   for actual,expected in zip(env['rectangle'],[-.175,6.175,-9.175,1.175]):self.assertAlmostEqual(actual,expected)
+   self.assertEqual(env['source_rectangle'],[0,6,-9,1])
  def test_cleanup_error_never_success(self):
   self.assertEqual(outcome(dict(stopped_verified=True,saved=True,returned=True,mapping_complete=True,error='child still alive'))['code'],'failed')

@@ -32,6 +32,19 @@ class Reliability(unittest.TestCase):
  def test_returned_task_cannot_recover(self):
   self.previous();self.m.current['result']['returned']=True
   with self.assertRaises(Conflict):self.m.start(self.payload('return_home'))
+ def test_unknown_return_cannot_recover(self):
+  self.previous()
+  for value in (None,'false','true',0,1):
+   self.m.current['result']['returned']=value
+   for task in ('return_home','resume_search'):
+    with self.assertRaises(Conflict):self.m.start(self.payload(task))
+  del self.m.current['result']['returned']
+  for task in ('return_home','resume_search'):
+   with self.assertRaises(Conflict):self.m.start(self.payload(task))
+  self.assertFalse(self.calls)
+ def test_explicit_failed_return_can_resume(self):
+  self.previous();self.m.start(self.payload('resume_search'))
+  self.assertEqual(self.calls[0][1]['env']['ROSDEMO_SEARCH_OPERATION'],'resume_search')
  def test_photo_warning_not_success(self):
   r=dict(error=None,stopped_verified=True,returned=True,capture_warning='timeout')
   self.assertEqual(describe(r)['code'],'capture_unconfirmed_returned')

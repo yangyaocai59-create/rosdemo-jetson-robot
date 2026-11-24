@@ -31,7 +31,7 @@ prob=1.-pixels.astype(float)/255.
 data=np.where(prob>meta['occupied_thresh'],100,np.where(prob<meta['free_thresh'],0,-1)).astype(np.int16)
 c=yaml.safe_load((ws/'src/rosdemo_auto_mapping/config/room.yaml').read_text())
 c.update(mode=saved['mode'],rectangle=saved['rectangle'],rectangle_anchor=saved.get('config',{}).get('rectangle_anchor','start_corner'))
-(folder/'room.yaml').write_text(yaml.safe_dump(c))
+(folder/'room.yaml').write_text(yaml.safe_dump(c));(folder/'session.json').write_text('{"autostart": false}')
 nav=configure_planning_clearance(yaml.safe_load((ws/'src/rosdemo_exploration/config/nav2_exploration.yaml').read_text()),c)
 params=nav['global_costmap']['global_costmap']['ros__parameters']
 params.update(filters=['room_keepout'])

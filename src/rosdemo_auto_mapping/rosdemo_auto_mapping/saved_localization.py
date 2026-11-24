@@ -1,24 +1,14 @@
 """Explicit saved-room localization; no task manager, Nav2 or velocity outlet."""
 from pathlib import Path
-import datetime,fcntl,hashlib,json,math,os,re
+import datetime,fcntl,json,os,re
 import yaml
 from ament_index_python.packages import get_package_share_directory
+from .saved_evidence import load_saved_metadata,verify_map_files,resume_pose
 
 
 def verify_saved(source,same_pose,initial_pose):
-    source=source.expanduser().resolve();saved=json.loads(source.read_text())
-    prefix=Path(saved['map_prefix'])
-    if not prefix.is_absolute():raise ValueError('Saved map prefix must be absolute')
-    for ext in ('.yaml','.pgm','.posegraph','.data'):
-        p=Path(str(prefix)+ext)
-        if not p.is_file() or p.stat().st_size==0 or hashlib.sha256(p.read_bytes()).hexdigest()!=saved['files'][ext]['sha256']:
-            raise ValueError('Saved map missing or changed: '+str(p))
-    if same_pose:
-        if not saved.get('pose_fresh_at_save') or saved.get('last_pose') is None:raise ValueError('Saved pose was not fresh; provide an explicit initial pose')
-        pose=saved['last_pose']
-    else:pose=initial_pose
-    if not isinstance(pose,(list,tuple)) or len(pose)!=3 or any(isinstance(v,bool) or not isinstance(v,(float,int)) or not math.isfinite(v) for v in pose):raise ValueError('Initial pose must contain finite x, y, yaw (radians)')
-    return saved,list(pose)
+    saved=load_saved_metadata(source);verify_map_files(saved)
+    return saved,resume_pose(saved,same_pose,initial_pose)
 
 
 def launch_localization(args,base):

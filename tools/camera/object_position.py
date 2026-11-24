@@ -3,6 +3,30 @@ import math
 import cv2
 import numpy as np
 
+def validate_evidence_inputs(target, info, frame, info_stamp_ns):
+    """Explain optional coordinate prerequisites without weakening them."""
+    z = target.get('depth_z_m')
+    if type(z) not in (int, float) or not math.isfinite(z) or z <= 0:
+        return 'depth_unavailable'
+    if info is None:
+        return 'camera_info_missing'
+    if info.header.frame_id != frame.frame_id:
+        return 'camera_info_frame_mismatch'
+    if info.width != frame.width or info.height != frame.height:
+        return 'camera_info_size_mismatch'
+    if abs(info_stamp_ns - frame.stamp_ns) > 1_000_000_000:
+        return 'camera_info_timestamp_mismatch'
+    return None
+
+def position_error_reason(exc):
+    """Keep known safe diagnostic codes; unknown errors expose type only."""
+    known = {'depth_unavailable', 'unsupported_distortion_model', 'invalid_intrinsics',
+             'invalid_box', 'box_outside_image', 'invalid_projection', 'invalid_tf',
+             'camera_info_missing', 'camera_info_frame_mismatch',
+             'camera_info_size_mismatch', 'camera_info_timestamp_mismatch'}
+    detail = str(exc)
+    return detail if isinstance(exc, ValueError) and detail in known else type(exc).__name__
+
 
 def camera_point(target, info):
     z = target.get('depth_z_m')

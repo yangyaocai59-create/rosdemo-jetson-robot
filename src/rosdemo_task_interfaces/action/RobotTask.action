@@ -1,0 +1,8 @@
+# JSON follows the existing allow-listed TaskManager request contract.
+string request_json
+---
+# The authoritative task result and stop evidence; transport failure is unknown.
+string result_json
+---
+# Task id, state and reported progress; this is not a stop confirmation.
+string status_json

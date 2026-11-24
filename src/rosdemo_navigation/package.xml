@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>rosdemo_navigation</name>
-  <version>0.1.4</version>
+  <version>0.1.5</version>
   <description>Low speed Nav2 configuration using the existing Jetson SLAM and base.</description>
   <maintainer email="yang@todo.todo">Yang</maintainer>
   <license>Apache-2.0</license>
@@ -12,7 +12,9 @@
   <depend>rclcpp_components</depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>rclpy</exec_depend>
-  <exec_depend>geometry_msgs</exec_depend>
+  <depend>geometry_msgs</depend>
+  <depend>rosdemo_task_interfaces</depend>
+  <exec_depend>rosdemo_motion_guard</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>lifecycle_msgs</exec_depend>
   <depend>nav2_msgs</depend>
@@ -25,5 +27,6 @@
   <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
   <exec_depend>nav2_velocity_smoother</exec_depend>
   <exec_depend>nav2_collision_monitor</exec_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

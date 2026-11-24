@@ -29,7 +29,7 @@ ws=Path('/home/jetson/rosdemo_jetson_ws');folder=Path(os.environ['ROOM_TEST_OUTP
 c=yaml.safe_load((ws/'src/rosdemo_auto_mapping/config/room.yaml').read_text());c['mode']='rectangle'
 corner=os.environ.get('ROOM_TEST_CORNER')=='1'
 if corner:c.update(rectangle=[0.,6.,-9.,0.],rectangle_anchor='start_corner')
-(folder/'room.yaml').write_text(yaml.safe_dump(c));nav=configure_planning_clearance(yaml.safe_load((ws/'src/rosdemo_exploration/config/nav2_exploration.yaml').read_text()),c)
+(folder/'room.yaml').write_text(yaml.safe_dump(c));(folder/'session.json').write_text('{"autostart": false}');nav=configure_planning_clearance(yaml.safe_load((ws/'src/rosdemo_exploration/config/nav2_exploration.yaml').read_text()),c)
 for name in ['global_costmap','local_costmap']:
  p=nav[name][name]['ros__parameters'];p['filters']=['room_keepout'];p['room_keepout']={'plugin':'nav2_costmap_2d::KeepoutFilter','enabled':True,'filter_info_topic':'/auto_mapping/boundary_info','transform_tolerance':.2}
 # The rolling local window spans the map boundary in this fixture.

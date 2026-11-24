@@ -618,7 +618,7 @@ private:
                   publishTelemetryEvents(
                     events, time_mapper, joint_state_mapper, odometry, reception_time_ns,
                     last_wheel_sample_time, last_battery_sample_time, last_imu_sample_time);
-                }));
+                }, OutputWorkQueue::Clock::now(), OutputWorkQueue::JobKind::kTelemetry));
             }
           }
 
@@ -841,6 +841,12 @@ private:
             command_session_ready = false;
             output_failure_reported = true;
           }
+          // Bounded atomic observation only; do not alter the deadline or the
+          // STOP path. A racing worker may make this diagnostic unavailable.
+          const auto output_snapshot = new_output_failure ?
+            output_jobs->snapshot(now) : OutputWorkQueue::Snapshot{};
+          const auto observed_telemetry_stage = new_output_failure ?
+            telemetry_stage_.read() : TelemetryStageTracker::Stage::kIdle;
 
           const auto action = velocity_command_gate_->poll(now);
           if (action.type == VelocityActionType::kVelocity) {
@@ -861,6 +867,17 @@ private:
               "ROS output failed or exceeded the STATUS age bound (reason=%u); "
               "motion inhibited for this USB session",
               static_cast<unsigned>(output_failure));
+            RCLCPP_ERROR(
+              get_logger(),
+              "ROS output observation: available=%u kind=%u queue_wait_ms=%.3f "
+              "running_ms=%.3f worker_cpu_available=%u worker_cpu_ms=%.3f "
+              "pending_approx=%zu telemetry_stage=%u "
+              "(observation, not root cause)",
+              output_snapshot.available ? 1U : 0U, static_cast<unsigned>(output_snapshot.kind),
+              output_snapshot.queue_wait_ms, output_snapshot.running_ms,
+              output_snapshot.worker_cpu_available ? 1U : 0U, output_snapshot.worker_cpu_ms,
+              output_snapshot.pending,
+              static_cast<unsigned>(observed_telemetry_stage));
           }
 
           if (now >= next_keepalive) {
@@ -873,7 +890,7 @@ private:
                 [this, snapshot = session, previous = previous_counters,
                 previous_time = previous_report_time, now]() {
                   reportSession(snapshot, previous, previous_time, now);
-                }));
+                }, OutputWorkQueue::Clock::now(), OutputWorkQueue::JobKind::kSessionReport));
             }
             previous_counters = session.counters();
             previous_report_time = now;
@@ -934,15 +951,19 @@ private:
     std::optional<std::uint32_t> & last_battery_sample_time,
     std::optional<std::uint32_t> & last_imu_sample_time)
   {
+    TelemetryStageTracker::Scope telemetry_scope(telemetry_stage_);
     for (const auto & event : events) {
+      telemetry_stage_.set(TelemetryStageTracker::Stage::kEvent);
       if (std::holds_alternative<AckEvent>(event)) {
         continue;
       }
       if (const auto * status = std::get_if<protocol_v1::Status>(&event)) {
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kStatus);
         static_cast<void>(time_mapper.toRosNanoseconds(status->uptime_ms, reception_time_ns));
         continue;
       }
       if (const auto * wheel = std::get_if<protocol_v1::WheelState>(&event)) {
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kWheel);
         if (last_wheel_sample_time && *last_wheel_sample_time != wheel->sample_time_ms) {
           const auto delta = static_cast<std::uint32_t>(
             wheel->sample_time_ms - *last_wheel_sample_time);
@@ -956,6 +977,7 @@ private:
           }
         }
         if (last_wheel_sample_time && *last_wheel_sample_time == wheel->sample_time_ms) {
+          telemetry_stage_.set(TelemetryStageTracker::Stage::kWheelCapture);
           captureWheelSample(*wheel, reception_time_ns, 0, false);
           continue;
         }
@@ -964,30 +986,41 @@ private:
           time_mapper.toRosNanoseconds(wheel->sample_time_ms, reception_time_ns);
         const auto stamp = static_cast<builtin_interfaces::msg::Time>(rclcpp::Time(
             stamp_ns));
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kWheelCapture);
         captureWheelSample(*wheel, reception_time_ns, stamp_ns, true);
-        joint_state_publisher_->publish(
-          joint_state_mapper.makeMessage(*wheel, stamp, *ros_message_config_));
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kJointPrepare);
+        const auto joint_message =
+          joint_state_mapper.makeMessage(*wheel, stamp, *ros_message_config_);
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kJointPublish);
+        joint_state_publisher_->publish(joint_message);
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kOdometry);
         odometry.update(*wheel);
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kOdometryPublish);
         odometry_publisher_->publish(
           makeOdometryMessage(odometry.state(), stamp, *odometry_config_));
         if (publish_tf_ && tf_broadcaster_) {
+          telemetry_stage_.set(TelemetryStageTracker::Stage::kTfPublish);
           tf_broadcaster_->sendTransform(
             makeOdometryTransform(odometry.state(), stamp, *odometry_config_));
         }
         continue;
       }
       if (const auto * battery = std::get_if<protocol_v1::BatteryState>(&event)) {
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kBattery);
         if (last_battery_sample_time && *last_battery_sample_time == battery->sample_time_ms) {
           continue;
         }
         last_battery_sample_time = battery->sample_time_ms;
         const auto stamp = static_cast<builtin_interfaces::msg::Time>(rclcpp::Time(
             time_mapper.toRosNanoseconds(battery->sample_time_ms, reception_time_ns)));
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kBatteryPublish);
         battery_publisher_->publish(makeBatteryMessage(*battery, stamp, *ros_message_config_));
         continue;
       }
       if (const auto * raw = std::get_if<protocol_v1::ImuRawV2>(&event)) {
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kImu);
         if (raw_capture_.is_open()) {
+          telemetry_stage_.set(TelemetryStageTracker::Stage::kRawCapture);
           const builtin_interfaces::msg::Time capture_stamp;
           const auto message = makeImuMessage(*raw, capture_stamp, *ros_message_config_);
           const bool duplicate = last_imu_sample_time &&
@@ -1022,6 +1055,7 @@ private:
             throw std::runtime_error("RAW v2 evidence capture write failed");
           }
         }
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kImu);
         if (last_imu_sample_time && *last_imu_sample_time == raw->sample_time_ms) {
           continue;
         }
@@ -1031,9 +1065,13 @@ private:
         }
         const auto stamp = static_cast<builtin_interfaces::msg::Time>(rclcpp::Time(
             time_mapper.toRosNanoseconds(raw->sample_time_ms, reception_time_ns)));
-        imu_publisher_->publish(makeImuMessage(*raw, stamp, *ros_message_config_));
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kImuPrepare);
+        const auto imu_message = makeImuMessage(*raw, stamp, *ros_message_config_);
+        telemetry_stage_.set(TelemetryStageTracker::Stage::kImuPublish);
+        imu_publisher_->publish(imu_message);
         continue;
       }
+      telemetry_stage_.set(TelemetryStageTracker::Stage::kImu);
       const auto * imu = std::get_if<protocol_v1::ImuState>(&event);
       if (imu == nullptr ||
         (last_imu_sample_time && *last_imu_sample_time == imu->sample_time_ms))
@@ -1046,7 +1084,10 @@ private:
       }
       const auto stamp = static_cast<builtin_interfaces::msg::Time>(rclcpp::Time(
           time_mapper.toRosNanoseconds(imu->sample_time_ms, reception_time_ns)));
-      imu_publisher_->publish(makeImuMessage(*imu, stamp, *ros_message_config_));
+      telemetry_stage_.set(TelemetryStageTracker::Stage::kImuPrepare);
+      const auto imu_message = makeImuMessage(*imu, stamp, *ros_message_config_);
+      telemetry_stage_.set(TelemetryStageTracker::Stage::kImuPublish);
+      imu_publisher_->publish(imu_message);
     }
   }
 
@@ -1372,6 +1413,7 @@ private:
   std::chrono::milliseconds reply_timeout_{500};
   std::chrono::milliseconds report_period_{1000};
   std::chrono::milliseconds status_timeout_{300};
+  TelemetryStageTracker telemetry_stage_;
   std::chrono::milliseconds fault_clear_timeout_{1500};
   std::chrono::milliseconds imu_calibration_timeout_{8000};
   protocol_v1::ImuStream imu_stream_{protocol_v1::ImuStream::kRawV2};

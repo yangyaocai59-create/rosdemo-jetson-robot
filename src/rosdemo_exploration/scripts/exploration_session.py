@@ -4,6 +4,7 @@ import json
 import math
 import signal
 import time
+import secrets
 
 from action_msgs.srv import CancelGoal
 from diagnostic_msgs.msg import DiagnosticArray
@@ -25,6 +26,15 @@ class ExplorationSession(Node):
         self.declare_parameter('enable_motion', False)
         self.declare_parameter('external_navigation', False)
         self.declare_parameter('require_nav2_startup_ready', False)
+        self.declare_parameter('expected_cmd_vel_publisher','scan_cmd_vel_guard')
+        self.expected_cmd_vel_publisher=self.get_parameter('expected_cmd_vel_publisher').value
+        if self.expected_cmd_vel_publisher not in ('scan_cmd_vel_guard','foundation_lease_guard'):
+            raise ValueError('explicit supported final command publisher required')
+        self.declare_parameter('tf_max_age_s', 1.0)
+        self.tf_max_age = float(self.get_parameter('tf_max_age_s').value)
+        if not math.isfinite(self.tf_max_age) or not 0.1 <= self.tf_max_age <= 1.0:
+            raise ValueError('tf_max_age_s must be between 0.1 and 1.0 seconds')
+        self.tf_observed_age = None
         self.declare_parameter('patrol_bounds', [0.0, 0.0, 0.0, 0.0])
         self.limit = float(self.get_parameter('max_run_s').value)
         if not math.isfinite(self.limit) or not 1.0 <= self.limit <= 3600.0:
@@ -64,6 +74,8 @@ class ExplorationSession(Node):
         self.service = self.create_service(SetBool, '/exploration/set_enabled', self.control)
         self.timer = self.create_timer(0.1, self.tick)
         self.last_publish = 0.0
+        self.observation_session = secrets.token_hex(16)
+        self.observation_sequence = 0
         self.cancel_future = None
         self.get_logger().info(f'Exploration paused; mode={"real" if self.motion else "preview"}, '
                                f'external_navigation={self.external}, run limit={self.limit:.1f}s. '
@@ -110,47 +122,52 @@ class ExplorationSession(Node):
                 self.pause(self.base_fault)
 
     def readiness(self):
+        return self.readiness_detail()[1]
+
+    def readiness_detail(self):
+        self.tf_observed_age = None
         if self.get_parameter('require_nav2_startup_ready').value:
             services = {name for name, _ in self.get_service_names_and_types()}
             if '/navigation/startup_ready' not in services:
-                return 'Nav2 startup verification pending'
+                return 'NAV2_STARTUP_PENDING', 'Nav2 startup verification pending'
         mono = time.monotonic()
         now = self.get_clock().now().nanoseconds/1e9
         if self.external and self.enabled and (
                 self.heartbeat is None or mono-self.heartbeat > 1.0):
-            return 'External navigation heartbeat missing/stale'
+            return 'HEARTBEAT_STALE', 'External navigation heartbeat missing/stale'
         if self.motion:
             if self.base_health_receive is None or mono-self.base_health_receive > 2.5:
-                return 'Missing/stale base health diagnostics'
+                return 'BASE_HEALTH_STALE', 'Missing/stale base health diagnostics'
             if self.base_fault:
-                return self.base_fault
+                return 'BASE_FAULT', self.base_fault
         for name, timeout in (('scan', 0.35), ('odom', 0.5), ('map', 6.0)):
             if (name not in self.last or mono-self.last[name] > timeout or
                     now-self.headers[name] > timeout or now-self.headers[name] < -0.5):
-                return f'Missing/stale {name}'
+                return name.upper()+'_STALE', f'Missing/stale {name}'
         try:
             transform = self.tf.lookup_transform('map', 'base_footprint', rclpy.time.Time())
             stamp = transform.header.stamp.sec + transform.header.stamp.nanosec/1e9
-            if now-stamp > 0.7:
-                return 'Stale map to base TF'
+            self.tf_observed_age = now-stamp
+            if now-stamp > self.tf_max_age:
+                return 'TF_STALE', 'Stale map to base TF'
             if self.external:
                 p = transform.transform.translation
                 if not (self.bounds[0] <= p.x <= self.bounds[1] and
                         self.bounds[2] <= p.y <= self.bounds[3]):
-                    return 'Vehicle outside patrol bounds'
+                    return 'OUTSIDE_BOUNDS', 'Vehicle outside patrol bounds'
         except TransformException:
-            return 'Missing map to base TF'
+            return 'TF_MISSING', 'Missing map to base TF'
         pubs = self.get_publishers_info_by_topic('/cmd_vel')
-        expected = ['scan_cmd_vel_guard'] if self.motion else []
+        expected = [self.expected_cmd_vel_publisher] if self.motion else []
         if sorted(p.node_name for p in pubs) != expected:
-            return 'Unexpected /cmd_vel publishers; close keyboards/duplicate stacks'
+            return 'CMD_PUBLISHER_CONFLICT', 'Unexpected /cmd_vel publishers; close keyboards/duplicate stacks'
         if not self.external and self.resume.get_subscription_count() != 1:
-            return 'Expected exactly one exploration node'
+            return 'EXPLORER_COUNT_INVALID', 'Expected exactly one exploration node'
         if self.external and set(self.get_node_names()) & {'explore_node'}:
-            return 'Frontier explorer must be stopped for external navigation'
+            return 'EXPLORER_CONFLICT', 'Frontier explorer must be stopped for external navigation'
         if not self.cancel.service_is_ready():
-            return 'Nav2 action cancellation service not ready'
-        return ''
+            return 'CANCEL_SERVICE_UNAVAILABLE', 'Nav2 action cancellation service not ready'
+        return 'NONE', ''
 
     def control(self, request, response):
         if not request.data:
@@ -197,12 +214,19 @@ class ExplorationSession(Node):
         if now-self.last_publish >= 1.0:
             if not self.enabled and not self.external:
                 self.resume.publish(Bool(data=False))
+            ready_code, ready_error = self.readiness_detail()
             self.state.publish(String(data=json.dumps({
                 'enabled': self.enabled, 'motion_output': self.motion,
-                'reason': self.reason, 'ready_error': self.readiness(),
+                'reason': self.reason, 'ready_error': ready_error,
+                'status_schema_version': 2, 'ready_error_code': ready_code,
+                'control_observation': {'schema_version': 1,
+                    'session': self.observation_session, 'sequence': self.observation_sequence,
+                    'generated_monotonic_s': time.monotonic()},
+                'tf_max_age_s': self.tf_max_age, 'tf_observed_age_s': self.tf_observed_age,
                 'elapsed_s': now-self.started if self.started is not None else 0.0,
                 'max_run_s': self.limit, 'external_navigation': self.external,
                 'patrol_bounds': self.bounds if self.external else []})))
+            self.observation_sequence += 1
             self.last_publish = now
 
 

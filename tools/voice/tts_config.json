@@ -1,0 +1,7 @@
+{
+  "model_dir": "models/tts/vits-piper-zh_CN-xiao_ya-medium-int8",
+  "device": "",
+  "num_threads": 1,
+  "speed": 1.0,
+  "echo_cooldown_s": 1.0
+}

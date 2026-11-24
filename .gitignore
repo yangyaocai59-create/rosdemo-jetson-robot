@@ -24,7 +24,8 @@
 *.tar.bz2
 *.zip
 /core
-core.*
+/core.*
+core.[0-9]*
 *.orig
 *.bak
 *.swp

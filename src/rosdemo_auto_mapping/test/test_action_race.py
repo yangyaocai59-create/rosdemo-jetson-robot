@@ -51,3 +51,17 @@ def test_verified_corner_staging_advances_before_home_can_complete():
  assert n.return_leg==1 and n.phase=='RETURN_PLANNING' and n.return_attempts==0 and not stops
  n.phase='RETURN_VERIFY';n.pose=[0.,0.,0.];RoomMapper.return_tick(n,now+1)
  assert n.return_state=='SUCCEEDED' and stops==[('returned_to_start','DONE')]
+
+def test_missing_goal_acceptance_is_not_assumed_rejected():
+ stops=[]
+ n=SimpleNamespace(pending=('nav_send',Immediate(None),1e99),nav_submission_uncertain=False,
+                   stop=lambda *a:stops.append(a))
+ RoomMapper.pending_tick(n)
+ assert n.nav_submission_uncertain and 'acceptance response missing' in stops[0][0]
+
+def test_nonterminal_navigation_result_keeps_handle_for_cleanup():
+ stops=[];handle=Handle()
+ n=SimpleNamespace(pending=('nav_result',Immediate(SimpleNamespace(status=2)),1e99),
+                   goal_handle=handle,stop=lambda *a:stops.append(a))
+ RoomMapper.pending_tick(n)
+ assert n.goal_handle is handle and 'result not terminal' in stops[0][0]
